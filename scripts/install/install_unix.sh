@@ -422,6 +422,9 @@ set_build()
   : "${DBDOT_USER:=dbdot}"
   : "${DBDOT_GROUP:=dbdot}"
 
+  # Whether or not the collector runs as an unprivileged user.
+  : "${DBDOT_UNPRIVILEGED:=false}"
+
   COLLECTOR_USER="${DBDOT_USER}"
   COLLECTOR_GROUP="${DBDOT_GROUP}"
   MANAGEMENT_YML_PATH="${DBDOT_CONFIG_HOME}/manager.yaml"
@@ -753,6 +756,7 @@ check_prereqs()
   os_arch_check
   package_type_check
   dependencies_check
+  unprivileged_check
   user_check
   success "Prerequisite check complete!"
   decrease_indent
@@ -932,6 +936,21 @@ resolve_alternate_cmd()
       HTTP_CLIENT="$2"
       ;;
   esac
+}
+
+# This warns when DBDOT_UNPRIVILEGED is true but sudo is missing. The updater
+# needs sudo to stop and start the service, so remote updates would fail.
+unprivileged_check()
+{
+  if [ "$DBDOT_UNPRIVILEGED" != "true" ] || [ "$SVC_PRE" != "systemctl" ]; then
+    return 0
+  fi
+
+  info "DBDOT_UNPRIVILEGED is set to true, checking for sudo..."
+  if ! command -v sudo >/dev/null 2>&1 || ! command -v visudo >/dev/null 2>&1; then
+    warn "sudo is not installed. The collector will run, but remote updates will fail until sudo is installed and the collector is reinstalled or upgraded."
+  fi
+  succeeded
 }
 
 # This will check if the required collector user exists when DBDOT_SKIP_RUNTIME_USER_CREATION is set to true.
