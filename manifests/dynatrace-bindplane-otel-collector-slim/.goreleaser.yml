@@ -45,7 +45,6 @@ builds:
     goos:
       - linux
       - darwin
-      - windows
     goarch:
       - amd64
       - arm64
@@ -57,12 +56,18 @@ builds:
         goarch: ppc64
       - goos: darwin
         goarch: ppc64le
-      - goos: windows
-        goarch: arm
-      - goos: windows
-        goarch: ppc64
-      - goos: windows
-        goarch: ppc64le
+    prebuilt:
+      path: tmp/collector-slim_{{ .Os }}_{{ .Arch }}{{ .Ext }}
+  # Windows is its own build because it is archived without the updater, and an
+  # archive cannot select binaries by platform, only by build id.
+  - id: collector-windows
+    builder: prebuilt
+    binary: dynatrace-bindplane-otel-collector-slim
+    goos:
+      - windows
+    goarch:
+      - amd64
+      - arm64
     prebuilt:
       path: tmp/collector-slim_{{ .Os }}_{{ .Arch }}{{ .Ext }}
   # No windows: the updater finds a Windows install through the registry key the
@@ -102,16 +107,17 @@ builds:
       - ppc64le
 
 # https://goreleaser.com/customization/archive/
+# Every platform needs the same number of binaries per archive, so the unix
+# archives carry the updater and the Windows zips, which have none, are their own
+# archive.
 archives:
-  - ids:
+  - id: unix
+    ids:
       - collector
       - updater
     formats: [tar.gz]
-    format_overrides:
-      - goos: windows
-        formats: [zip]
-    name_template: "{{ .ProjectName }}-v{{ .Version }}-{{ .Os }}-{{ .Arch }}"
-    files:
+    name_template: &archive_name "{{ .ProjectName }}-v{{ .Version }}-{{ .Os }}-{{ .Arch }}"
+    files: &archive_files
       - LICENSE
       - src: release_deps/config.yaml
         dst: "."
@@ -128,6 +134,12 @@ archives:
       - src: release_deps/gpg-keys.tar.gz
         dst: "."
         strip_parent: true
+  - id: windows
+    ids:
+      - collector-windows
+    formats: [zip]
+    name_template: *archive_name
+    files: *archive_files
 
 # Linux packages, signed with the same GPG key as the full build.
 nfpms:
@@ -211,6 +223,7 @@ sboms:
   - id: collector
     ids:
       - collector
+      - collector-windows
     cmd: cyclonedx-gomod
     args:
       [
