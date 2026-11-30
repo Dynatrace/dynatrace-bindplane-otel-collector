@@ -402,7 +402,7 @@ set_build()
     *) error_exit "$LINENO" "Unknown build '$build'. Supported builds: full, slim" ;;
   esac
 
-  # ponytail: only the full build has an AIX package (and the updater the AIX SRC names must match)
+  # Only the full build ships an AIX package, and the AIX service names must match its updater
   if [ "$OS_TYPE" = "AIX" ] && [ "$build" != "full" ]; then
     error_exit "$LINENO" "Only the full build is available on AIX"
   fi
