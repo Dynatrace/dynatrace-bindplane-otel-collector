@@ -21,9 +21,6 @@ package collector
 // the AIX build check can read it from any OS.
 var AIXSkippedFeatureGates = []string{
 	"exporter.prometheusremotewritexporter.enableSendingRW2", // prometheusremotewriteexporter
-	"-exporter.prometheusexporter.DisableAddMetricSuffixes",  // prometheusexporter
-	// Added in 1.4.0. Remove in 1.5.0.
-	"-pkg.translator.jaeger.DontEmitV0HttpConventions",             // awskinesisexporter, jaegerreceiver, kafkaexporter, kafkareceiver
-	"-pkg.translator.zipkin.DontEmitV0CloudResourceConventions",    // kafkaexporter, kafkareceiver, pulsarreceiver, zipkinencodingextension, zipkinexporter, zipkinreceiver
-	"-extension.encoding.awslogsencoding.DontEmitV0RPCConventions", // awslogsencodingextension
+	// Added in v1.5.0. Remove in v1.7.0.
+	"-exporter.prometheus.DisableResourceToTelemetryConversion", // prometheusexporter
 }

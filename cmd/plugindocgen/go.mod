@@ -1,6 +1,6 @@
 module github.com/dynatrace/dynatrace-bindplane-otel-collector/plugindocgen
 
-go 1.26.10
+go 1.26.11
 
 require (
 	github.com/dynatrace/dynatrace-bindplane-otel-contrib/receiver/pluginreceiver v1.4.0
