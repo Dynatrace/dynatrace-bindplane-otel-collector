@@ -293,3 +293,6 @@ replaces:
 
   # Replace statements for honeycomb s3 exporter. Remove once a release contains v0.165.0 of OTel
   - github.com/honeycombio/enhance-indexing-s3-exporter/enhanceindexings3exporter => github.com/honeycombio/enhance-indexing-s3-exporter/enhanceindexings3exporter v0.0.34-0.20261119145544-cda038e3bd6d
+
+  # Pinned for a release along with the resource detection processor. Remove once the processor is unpinned.
+  - github.com/open-telemetry/opentelemetry-collector-contrib/internal/metadataproviders => github.com/open-telemetry/opentelemetry-collector-contrib/internal/metadataproviders v0.165.0
