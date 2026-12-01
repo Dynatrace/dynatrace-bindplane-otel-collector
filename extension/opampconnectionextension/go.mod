@@ -3,7 +3,7 @@ module github.com/dynatrace/dynatrace-bindplane-otel-collector/extension/opampco
 go 1.26.11
 
 require (
-	github.com/dynatrace/dynatrace-bindplane-otel-collector/pkg/report v1.5.0
+	github.com/dynatrace/dynatrace-bindplane-otel-collector/pkg/report v1.5.1
 	github.com/dynatrace/dynatrace-bindplane-otel-contrib/extension/pebbleextension v1.5.0
 	github.com/dynatrace/dynatrace-bindplane-otel-contrib/pkg/measurements v1.5.0
 	github.com/dynatrace/dynatrace-bindplane-otel-contrib/pkg/osinfo v1.5.0
