@@ -290,8 +290,8 @@ failed()
 set_build()
 {
   case "$build" in
-    full) PACKAGE_NAME="dynatrace-bindplane-otel-collector" SERVICE_NAME="com.dynatrace.bindplane.otel.collector" ;;
-    slim) PACKAGE_NAME="dynatrace-bindplane-otel-collector-slim" SERVICE_NAME="com.dynatrace.bindplane.otel.collector-slim" ;;
+    full) PACKAGE_NAME="dynatrace-bindplane-otel-collector" SERVICE_NAME="com.dynatrace.bindplane.otel.collector" RELEASE_DIR_PREFIX="" ;;
+    slim) PACKAGE_NAME="dynatrace-bindplane-otel-collector-slim" SERVICE_NAME="com.dynatrace.bindplane.otel.collector-slim" RELEASE_DIR_PREFIX="slim/" ;;
     *) error_exit "$LINENO" "Unknown build '$build'. Supported builds: full, slim" ;;
   esac
 
@@ -449,7 +449,7 @@ set_download_urls()
       base_url=$DOWNLOAD_BASE
     fi
 
-    collector_download_url="$base_url/v$version/${PACKAGE_NAME}-v${version}-darwin-${os_arch}.tar.gz"
+    collector_download_url="$base_url/${RELEASE_DIR_PREFIX}v$version/${PACKAGE_NAME}-v${version}-darwin-${os_arch}.tar.gz"
   else
     collector_download_url="$url"
   fi
@@ -621,7 +621,7 @@ display_results()
     info "Start Command:      $(fg_cyan "sudo launchctl load /Library/LaunchDaemons/$SERVICE_NAME.plist")$(reset)"
     info "Stop Command:       $(fg_cyan "sudo launchctl unload /Library/LaunchDaemons/$SERVICE_NAME.plist")$(reset)"
     info "Logs Command:       $(fg_cyan "sudo tail -F $INSTALL_DIR/log/collector.log")$(reset)"
-    info "Uninstall Command:  $(fg_cyan "sudo sh -c \"\$(curl -fsSlL ${DOWNLOAD_BASE}/v${version}/install_macos.sh)\" install_macos.sh -r --build ${build}")$(reset)"
+    info "Uninstall Command:  $(fg_cyan "sudo sh -c \"\$(curl -fsSlL ${DOWNLOAD_BASE}/${RELEASE_DIR_PREFIX}v${version}/install_macos.sh)\" install_macos.sh -r --build ${build}")$(reset)"
     decrease_indent
 
     banner 'Support'
