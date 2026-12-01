@@ -26,5 +26,6 @@ jobs:
       build-msi: true
       build-aix: true
       gcs: true
+      upload-latest: true
       containers: true
     secrets: inherit

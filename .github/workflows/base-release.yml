@@ -34,7 +34,12 @@ on:
         type: boolean
         default: false
       gcs:
-        description: "Authenticate to GCP and install the gcloud SDK for the goreleaser GCS blob upload, and upload the install scripts and GPG keys to gs://dbdot-release/latest"
+        description: "Authenticate to GCP and install the gcloud SDK for the goreleaser GCS blob upload, and upload the install scripts and GPG keys to gs://dbdot-release/latest (see upload-latest)"
+        required: false
+        type: boolean
+        default: false
+      upload-latest:
+        description: "With gcs, upload the install scripts and GPG keys to gs://dbdot-release/latest. Only the full build sets this, so a slim RC does not overwrite the scripts of the last full release"
         required: false
         type: boolean
         default: false
@@ -271,7 +276,7 @@ jobs:
           done
         shell: bash
       - name: Upload Latest Install Scripts
-        if: ${{ inputs.gcs && !inputs.dry-run }}
+        if: ${{ inputs.gcs && inputs.upload-latest && !inputs.dry-run }}
         run: |
           gsutil cp ./scripts/install/install_unix.sh gs://dbdot-release/latest/install_unix.sh
           gsutil cp ./scripts/install/install_macos.sh gs://dbdot-release/latest/install_macos.sh

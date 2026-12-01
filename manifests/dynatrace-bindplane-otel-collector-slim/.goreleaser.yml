@@ -401,10 +401,17 @@ release:
   # Slim RC tags (slim/vX.Y.Z-rc.N) are published as prereleases.
   prerelease: auto
 
-# TODO: upload to the full build's GCS bucket (dbdot-release), with a `blobs`
-# section like the full build's, in a directory of its own so the two builds do
-# not collide. The slim containers are built in the release itself, so nothing
-# downstream needs the binaries from the bucket.
+# The slim build shares the full build's bucket and uses a directory of its own so the
+# two builds do not collide. The install scripts download from this directory.
+# https://console.cloud.google.com/storage/browser/dbdot-release
+blobs:
+  - provider: gs
+    bucket: dbdot-release
+    directory: "slim/v{{ .Version }}"
+    extra_files:
+      - glob: "./scripts/install/install_unix.sh"
+      - glob: "./scripts/install/install_macos.sh"
+      - glob: "./release_deps/gpg-keys.tar.gz"
 
 # https://goreleaser.com/customization/changelog/
 changelog:
