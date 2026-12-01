@@ -34,11 +34,8 @@ var hardcodedFeatureGates = []string{
 	"filelog.mtimeSortType",
 	"exporter.prometheusremotewritexporter.enableSendingRW2",
 	"connector.spanmetrics.includeCollectorInstanceID",
-	"-exporter.prometheusexporter.DisableAddMetricSuffixes",
-	// Added in 1.4.0. Remove in 1.5.0.
-	"-pkg.translator.jaeger.DontEmitV0HttpConventions",
-	"-pkg.translator.zipkin.DontEmitV0CloudResourceConventions",
-	"-extension.encoding.awslogsencoding.DontEmitV0RPCConventions",
+	// Added in v1.5.0. Remove in v1.7.0.
+	"-exporter.prometheus.DisableResourceToTelemetryConversion",
 }
 
 // SetFeatureFlags sets hardcoded collector feature flags

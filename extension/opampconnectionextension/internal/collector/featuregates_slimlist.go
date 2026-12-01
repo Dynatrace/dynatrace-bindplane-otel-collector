@@ -21,7 +21,6 @@ package collector
 // the slim build check can read it from any build.
 var SlimSkippedFeatureGates = []string{
 	"exporter.prometheusremotewritexporter.enableSendingRW2", // prometheusremotewriteexporter
-	"-exporter.prometheusexporter.DisableAddMetricSuffixes",  // prometheusexporter
-	// Added in 1.4.0. Remove in 1.5.0.
-	"-extension.encoding.awslogsencoding.DontEmitV0RPCConventions", // awslogsencodingextension
+	// Added in v1.5.0. Remove in v1.7.0.
+	"-exporter.prometheus.DisableResourceToTelemetryConversion", // prometheusexporter
 }
