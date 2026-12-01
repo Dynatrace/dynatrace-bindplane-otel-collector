@@ -817,14 +817,17 @@ release:
 	# this fork carries thousands of tags inherited from upstream; `git push
 	# --tags` would push all of them. Slim RC versions release the slim build only,
 	# which needs no module tags, so only the root is tagged for them.
-	@set -e; tags="$(version)"; git tag "$(version)"; \
+	# GitHub creates no push events when more than three tags are pushed at once,
+	# so the root tag that triggers the release workflow is pushed on its own.
+	@set -e; tags=""; git tag "$(version)"; \
 	for dir in $(RELEASED_MODULES); do \
 		case "$(version)" in slim/*) break ;; esac; \
 		tag="$${dir#./}/$(version)"; \
 		git tag "$${tag}"; \
 		tags="$${tags} $${tag}"; \
 	done; \
-	git push origin $${tags}
+	if [ -n "$${tags}" ]; then git push origin $${tags}; fi; \
+	git push origin "$(version)"
 
 .PHONY: clean
 clean:
