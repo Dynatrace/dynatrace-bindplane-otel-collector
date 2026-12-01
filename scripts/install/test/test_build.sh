@@ -38,7 +38,7 @@ run_case() {
 full=dynatrace-bindplane-otel-collector
 slim=dynatrace-bindplane-otel-collector-slim
 run_case full-linux full Linux "$full /opt/$full /opt/$full/manager.yaml https://dbdot.bindplane.com/v1.2.3/${full}_v1.2.3_linux_amd64.deb"
-run_case slim-linux slim Linux "$slim /opt/$slim /opt/$slim/manager.yaml https://dbdot.bindplane.com/v1.2.3/${slim}_v1.2.3_linux_amd64.deb"
+run_case slim-linux slim Linux "$slim /opt/$slim /opt/$slim/manager.yaml https://dbdot.bindplane.com/slim/v1.2.3/${slim}_v1.2.3_linux_amd64.deb"
 run_case full-aix   full AIX   "$full /opt/$full /opt/$full/manager.yaml https://dbdot.bindplane.com/v1.2.3/${full}-v1.2.3-aix-ppc64.tar.gz"
 run_case slim-aix   slim AIX   ""
 run_case unknown    bogus Linux ""
