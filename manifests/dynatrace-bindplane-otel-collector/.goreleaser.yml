@@ -358,14 +358,14 @@ docker_digest:
 
 # https://goreleaser.com/customization/release/
 # Both builds are released from the same tag into one GitHub release, which the
-# release workflow creates up front. The release workflow also writes the notes,
+# release workflow creates up front as a draft. The release workflow also writes the notes,
 # from the changelog goreleaser saves to dist/CHANGELOG.md, so goreleaser keeps
 # them. A re-run replaces the assets an earlier attempt uploaded.
 release:
-  draft: false
-
-  # publish to a prerelease first
-  prerelease: "true"
+  # The draft the release workflow created. GitHub does not return drafts when
+  # looking a release up by tag, so goreleaser only finds it with use_existing_draft.
+  draft: true
+  use_existing_draft: true
   mode: keep-existing
   replace_existing_artifacts: true
   extra_files:

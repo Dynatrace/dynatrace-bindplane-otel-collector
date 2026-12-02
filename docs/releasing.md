@@ -6,7 +6,7 @@ Releases are managed through GitHub releases. This repository releases two build
 | full | `manifests/dynatrace-bindplane-otel-collector/manifest.yaml` |
 | slim | `manifests/dynatrace-bindplane-otel-collector-slim/manifest.yaml` |
 
-The `release` workflow runs on the tag. It creates the GitHub release as a pre-release, then calls the reusable `base-release` workflow once per build. The two runs build in parallel and both add their artifacts to that release. When both are done, the `release-notes` job writes the release notes, a `Full build` and a `Slim build` section, each with the changelog goreleaser generated for that build. Each build has its own goreleaser configuration next to its manifest.
+The `release` workflow runs on the tag. It creates the GitHub release as a draft, then calls the reusable `base-release` workflow once per build. The two runs build in parallel and both add their artifacts to that release. When both are done, the `release-notes` job writes the release notes, a `Full build` and a `Slim build` section, each with the changelog goreleaser generated for that build. Each build has its own goreleaser configuration next to its manifest.
 
 > [!NOTE]
 > Earlier slim-only releases used `slim/vX.Y.Z-rc.N` tags. The full build's changelog skips those tags when it looks up the previous release.
@@ -81,7 +81,7 @@ PR title: `chore: vX.Y.Z release prep`. Merge it.
 
    This tags and pushes `vX.Y.Z`, plus `<module dir>/vX.Y.Z` for every in-tree module. Only `vX.Y.Z` triggers the `release` workflow.
 
-2. The `release` workflow runs on the tag and creates the GitHub pre-release. For the full build it builds the signed Windows MSI, then goreleaser builds every platform, writes a changelog from commit titles since the previous release (old slim RC tags are ignored), attaches the packages, and uploads them to Google Cloud Storage. It also builds the container images for amd64, arm64 and ppc64le and pushes them with a multi-arch manifest to GHCR (`ghcr.io/dynatrace/dynatrace-bindplane-otel-collector`, tags `<version>`, `<version>-<arch>` and `latest`), signs them by digest and attests the digests. Everything is signed keyless with cosign (a `*.sigstore.json` bundle next to each signed file), so no signing key has to be configured, see [Verifying Artifact Signatures](./verify-signature.md). The slim build runs at the same time and adds its artifacts to the same release, see [Slim build](#slim-build).
+2. The `release` workflow runs on the tag and creates the draft GitHub release. For the full build it builds the signed Windows MSI, then goreleaser builds every platform, writes a changelog from commit titles since the previous release (old slim RC tags are ignored), attaches the packages, and uploads them to Google Cloud Storage. It also builds the container images for amd64, arm64 and ppc64le and pushes them with a multi-arch manifest to GHCR (`ghcr.io/dynatrace/dynatrace-bindplane-otel-collector`, tags `<version>`, `<version>-<arch>` and `latest`), signs them by digest and attests the digests. Everything is signed keyless with cosign (a `*.sigstore.json` bundle next to each signed file), so no signing key has to be configured, see [Verifying Artifact Signatures](./verify-signature.md). The slim build runs at the same time and adds its artifacts to the same release, see [Slim build](#slim-build).
 
    If a job fails, use "Re-run failed jobs" on the workflow run. Every job can run again: `create-release` keeps the existing release, the build jobs replace the assets an earlier attempt uploaded, and `release-notes` rewrites the notes. A re-run of `release-notes` replaces notes edited by hand, so edit the notes only once the workflow is green.
 
@@ -91,7 +91,7 @@ PR title: `chore: vX.Y.Z release prep`. Merge it.
 
 Install the new version on a machine, connect it to Bindplane, and push a configuration to it. Confirm the collector starts, shows as connected, and the configuration runs.
 
-Then edit the GitHub release, clear the pre-release flag, and set it as the latest release.
+Then edit the draft GitHub release, set it as the latest release, and publish it.
 
 ## Checklist
 

@@ -1,7 +1,7 @@
 name: release
 
 # Releases both builds from a plain semver tag (vX.Y.Z) into one GitHub release.
-# The create-release job creates the release as a prerelease up front, so the two
+# The create-release job creates the release as a draft up front, so the two
 # goreleaser runs, which run in parallel, both find it and only add their
 # artifacts to it. Once both are done, the release-notes job writes the notes: a
 # section per build, each with the changelog goreleaser generated for that build.
@@ -34,7 +34,7 @@ jobs:
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release $TAG exists, keeping it"
           else
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --title "$TAG" --notes ""
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "$TAG" --notes ""
           fi
         env:
           TAG: ${{ github.ref_name }}
