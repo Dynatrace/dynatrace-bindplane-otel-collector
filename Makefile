@@ -801,27 +801,25 @@ for-all-modules:
 	    $${CMD} ); \
 	done
 
-# Release a new version of the agent. This will also tag RELEASED_MODULES, except for
-# slim RC versions (slim/vX.Y.Z-rc.N) which only tag the root.
+# Release a new version of the agent, full and slim build from the same tag. This
+# will also tag RELEASED_MODULES.
 .PHONY: release
 release:
 	@if [ -z "$(version)" ]; then \
 		echo "version was not set"; \
 		exit 1; \
 	fi
-	@if ! echo "$(version)" | grep -Eq '^(v[0-9]+\.[0-9]+\.[0-9]+|slim/v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+)$$'; then \
-		echo "version $(version) is invalid semver (expected vX.Y.Z or slim/vX.Y.Z-rc.N)"; \
+	@if ! echo "$(version)" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$$'; then \
+		echo "version $(version) is invalid semver (expected vX.Y.Z)"; \
 		exit 1; \
 	fi
 	# Tag the root and RELEASED_MODULES, then push only those tags. A checkout of
 	# this fork carries thousands of tags inherited from upstream; `git push
-	# --tags` would push all of them. Slim RC versions release the slim build only,
-	# which needs no module tags, so only the root is tagged for them.
+	# --tags` would push all of them.
 	# GitHub creates no push events when more than three tags are pushed at once,
 	# so the root tag that triggers the release workflow is pushed on its own.
 	@set -e; tags=""; git tag "$(version)"; \
 	for dir in $(RELEASED_MODULES); do \
-		case "$(version)" in slim/*) break ;; esac; \
 		tag="$${dir#./}/$(version)"; \
 		git tag "$${tag}"; \
 		tags="$${tags} $${tag}"; \
