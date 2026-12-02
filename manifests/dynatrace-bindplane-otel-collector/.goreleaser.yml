@@ -357,11 +357,14 @@ docker_digest:
   name_template: "digests.txt"
 
 # https://goreleaser.com/customization/release/
+# Both builds are released from the same tag into one GitHub release, which the
+# release workflow creates up front. The full build writes the release notes.
 release:
   draft: false
 
   # publish to a prerelease first
   prerelease: "true"
+  mode: replace
   extra_files:
     - glob: "./dynatrace-bindplane-otel-collector*.msi"
     - glob: "./dynatrace-bindplane-otel-collector*.msi.sigstore.json"
@@ -385,8 +388,8 @@ blobs:
       - glob: "./scripts/install/install_windows.ps1"
       - glob: "./release_deps/gpg-keys.tar.gz"
 
-# Slim tags (slim/vX.Y.Z-rc.N) belong to the slim build. Skip them when looking
-# up the previous tag, so the changelog covers everything since the last full
+# Slim RC tags (slim/vX.Y.Z-rc.N) of earlier slim-only releases. Skip them when
+# looking up the previous tag, so the changelog covers everything since the last
 # release.
 git:
   ignore_tags:

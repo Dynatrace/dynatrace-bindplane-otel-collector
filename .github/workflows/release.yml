@@ -1,0 +1,66 @@
+name: release
+
+# Releases both builds from a plain semver tag (vX.Y.Z) into one GitHub release.
+# The create-release job creates the release as a prerelease up front, so the two
+# goreleaser runs, which run in parallel, both find it and add their artifacts to it
+# instead of racing to create it. The full build writes the release notes, the slim
+# build keeps them.
+on:
+  push:
+    tags:
+      - "v[0-9]*"
+      - "!v*-*"
+
+permissions:
+  contents: read
+
+jobs:
+  create-release:
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      # A re-run finds the release of the first attempt.
+      - name: Create GitHub release
+        run: |
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --title "$TAG" --notes ""
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  release-full:
+    needs: [create-release]
+    # Ceiling for the jobs of the reusable workflow, which request what they need.
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+      packages: write
+    uses: ./.github/workflows/base-release.yml
+    with:
+      product: dynatrace-bindplane-otel-collector
+      build-msi: true
+      build-aix: true
+      gcs: true
+      containers: true
+    secrets: inherit
+
+  release-slim:
+    needs: [create-release]
+    # Ceiling for the jobs of the reusable workflow, which request what they need.
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+      packages: write
+    uses: ./.github/workflows/base-release.yml
+    with:
+      product: dynatrace-bindplane-otel-collector-slim
+      build-msi: false
+      gcs: true
+      containers: true
+      sbom: true
+    secrets: inherit

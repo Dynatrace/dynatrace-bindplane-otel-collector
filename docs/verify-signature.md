@@ -16,14 +16,14 @@ cosign verify-blob \
   <ARTIFACT>
 ```
 
-`<TAG>` is the release tag: `vX.Y.Z` for a release of the full build, `slim/vX.Y.Z-rc.N` for a release of the slim build. The certificate identity is the reusable `base-release` workflow, which both release workflows call. If verification fails on the identity, the error shows the identity found in the certificate.
+`<TAG>` is the release tag `vX.Y.Z`. Both builds are released from the same tag, so the identity is the same for both. Earlier slim-only releases used `slim/vX.Y.Z-rc.N` tags. The certificate identity is the reusable `base-release` workflow, which the release workflow calls for each build. If verification fails on the identity, the error shows the identity found in the certificate.
 
-To accept any release of one build instead of a single tag, match the identity with `--certificate-identity-regexp`:
+To accept any release instead of a single tag, match the identity with `--certificate-identity-regexp`:
 
-| Build | Regular expression |
+| Releases | Regular expression |
 |---|---|
-| full | `^https://github.com/Dynatrace/dynatrace-bindplane-otel-collector/\.github/workflows/base-release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$` |
-| slim | `^https://github.com/Dynatrace/dynatrace-bindplane-otel-collector/\.github/workflows/base-release\.yml@refs/tags/slim/v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$` |
+| full and slim | `^https://github.com/Dynatrace/dynatrace-bindplane-otel-collector/\.github/workflows/base-release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$` |
+| earlier slim-only RC releases | `^https://github.com/Dynatrace/dynatrace-bindplane-otel-collector/\.github/workflows/base-release\.yml@refs/tags/slim/v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$` |
 
 ### Example
 
@@ -61,7 +61,7 @@ The container images of both builds are signed by digest as well. Verify a slim 
 
 ```bash
 cosign verify \
-  --certificate-identity-regexp '^https://github.com/Dynatrace/dynatrace-bindplane-otel-collector/\.github/workflows/base-release\.yml@refs/tags/slim/v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$' \
+  --certificate-identity-regexp '^https://github.com/Dynatrace/dynatrace-bindplane-otel-collector/\.github/workflows/base-release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   ghcr.io/dynatrace/dynatrace-bindplane-otel-collector:<VERSION>-slim
 ```
