@@ -446,12 +446,15 @@ jobs:
         with:
           subject-checksums: ./subjects/digests.txt
 
-  # Gate the prerelease on the executables actually being signed, not just the
-  # MSI. Releases publish as a prerelease first, so a failure here blocks
-  # promotion instead of arriving after customers have the artifacts.
+  # Gate the draft release on the executables actually being signed, not just the
+  # MSI. Releases are created as drafts, so a failure here blocks publishing
+  # instead of arriving after customers have the artifacts.
   verify-windows-release:
     if: ${{ inputs.build-msi }}
     needs: [release]
+    # Reading the assets of a draft release needs write access.
+    permissions:
+      contents: write
     runs-on: windows-2022
     env:
       VERSION: ${{ inputs.version || github.ref_name }}
