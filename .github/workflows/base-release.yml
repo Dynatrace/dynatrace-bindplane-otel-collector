@@ -11,6 +11,14 @@ name: base-release
 #
 # Everything is signed keyless with cosign: the workflow's OIDC token gets an
 # ephemeral certificate, there is no signing key to store.
+#
+# Every job can be re-run on its own ("Re-run failed jobs"): goreleaser replaces
+# release assets that already exist (release.replace_existing_artifacts) and
+# keeps the release notes (release.mode: keep-existing), the
+# artifact bundles are uploaded with --clobber, workflow artifacts are uploaded
+# with overwrite and kept for 7 days so a later re-run still finds the ones of
+# jobs that do not run again, and pushing images, signing and the GCS upload
+# overwrite what an earlier attempt left behind.
 on:
   workflow_call:
     inputs:
@@ -255,7 +263,19 @@ jobs:
           path: |
             dist/${{ inputs.product }}-${{ env.VERSION }}-SHA256SUMS
             dist/digests.txt
-          retention-days: 1
+          retention-days: 7
+          overwrite: true
+      # The release workflow puts this changelog into the build's section of the
+      # release notes.
+      - name: Upload changelog
+        if: ${{ !inputs.dry-run }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: changelog-${{ inputs.product }}
+          path: dist/CHANGELOG.md
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
       # Create artifact bundles (one per OS) and upload to release
       - name: Create artifact archives
         run: ./scripts/ci/create-artifact-bundles.sh ${{ env.VERSION }} ${{ inputs.product }}
@@ -277,13 +297,12 @@ jobs:
           gsutil cp ./scripts/install/install_windows.ps1 gs://dbdot-release/latest/install_windows.ps1
           gsutil cp ./release_deps/gpg-keys.tar.gz gs://dbdot-release/latest/gpg-keys.tar.gz
 
+      # --clobber replaces the bundles of an earlier attempt when the job is re-run.
       - name: Upload artifact bundles to release
         if: ${{ !inputs.dry-run }}
-        uses: AButler/upload-release-assets@34491005a5d7ec239a784e460807ce844fde7962 # v4.0.0
-        with:
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
-          files: "${{ inputs.product }}-${{ env.VERSION }}-artifacts*.tar.gz*"
-          release-tag: ${{ env.TAG }}
+        run: gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber ${{ inputs.product }}-${{ env.VERSION }}-artifacts*.tar.gz*
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       # A rehearsal has no release to read the bundles from, so the signature
       # verification of the verify-windows-release job reads them from here.
@@ -303,7 +322,8 @@ jobs:
         with:
           name: artifact-bundles-${{ inputs.product }}
           path: ${{ inputs.product }}-${{ env.VERSION }}-artifacts*.tar.gz*
-          retention-days: 1
+          retention-days: 7
+          overwrite: true
 
       # TODO(dbdot): the installer testing repo does not exist yet. GITHUB_TOKEN
       # cannot dispatch to another repository; this needs a PAT or GitHub App
@@ -395,7 +415,8 @@ jobs:
           name: aix-dist
           path: dist/*.tar.gz*
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
+          overwrite: true
 
   # Attests the checksums and, for builds that push images, the image digests.
   # Kept apart from the release job so that only this job holds the attestation
