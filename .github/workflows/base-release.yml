@@ -34,7 +34,7 @@ on:
         type: boolean
         default: false
       gcs:
-        description: "Authenticate to GCP and install the gcloud SDK for the goreleaser GCS blob upload, and upload the install scripts and GPG keys to gs://dbdot-release/latest (slim/latest for the slim build)"
+        description: "Authenticate to GCP and install the gcloud SDK for the goreleaser GCS blob upload, and upload the install scripts and GPG keys to gs://dbdot-release/latest (full build only)"
         required: false
         type: boolean
         default: false
@@ -271,20 +271,13 @@ jobs:
           done
         shell: bash
       - name: Upload Latest Install Scripts
-        if: ${{ inputs.gcs && !inputs.dry-run }}
+        # Full build only: the scripts serve both builds, and a slim release must not overwrite the scripts of the last full release.
+        if: ${{ inputs.gcs && !inputs.dry-run && inputs.product == 'dynatrace-bindplane-otel-collector' }}
         run: |
-          # The slim build has its own latest directory so it does not overwrite the full build's scripts.
-          latest="gs://dbdot-release/latest"
-          if [ "${{ inputs.product }}" = "dynatrace-bindplane-otel-collector-slim" ]; then
-            latest="gs://dbdot-release/slim/latest"
-          fi
-          gsutil cp ./scripts/install/install_unix.sh "$latest/install_unix.sh"
-          gsutil cp ./scripts/install/install_macos.sh "$latest/install_macos.sh"
-          # Only builds with an MSI ship the Windows install script.
-          if [ "${{ inputs.build-msi }}" = "true" ]; then
-            gsutil cp ./scripts/install/install_windows.ps1 "$latest/install_windows.ps1"
-          fi
-          gsutil cp ./release_deps/gpg-keys.tar.gz "$latest/gpg-keys.tar.gz"
+          gsutil cp ./scripts/install/install_unix.sh gs://dbdot-release/latest/install_unix.sh
+          gsutil cp ./scripts/install/install_macos.sh gs://dbdot-release/latest/install_macos.sh
+          gsutil cp ./scripts/install/install_windows.ps1 gs://dbdot-release/latest/install_windows.ps1
+          gsutil cp ./release_deps/gpg-keys.tar.gz gs://dbdot-release/latest/gpg-keys.tar.gz
 
       - name: Upload artifact bundles to release
         if: ${{ !inputs.dry-run }}

@@ -397,8 +397,8 @@ failed()
 set_build()
 {
   case "$build" in
-    full) PACKAGE_NAME="dynatrace-bindplane-otel-collector" RELEASE_DIR_PREFIX="" ;;
-    slim) PACKAGE_NAME="dynatrace-bindplane-otel-collector-slim" RELEASE_DIR_PREFIX="slim/" ;;
+    full) PACKAGE_NAME="dynatrace-bindplane-otel-collector" ;;
+    slim) PACKAGE_NAME="dynatrace-bindplane-otel-collector-slim" ;;
     *) error_exit "$LINENO" "Unknown build '$build'. Supported builds: full, slim" ;;
   esac
 
@@ -660,9 +660,9 @@ set_download_urls()
     fi
 
     if [ "$OS_TYPE" = "AIX" ]; then
-      collector_download_url="$base_url/${RELEASE_DIR_PREFIX}v$version/${PACKAGE_NAME}-v${version}-aix-ppc64.tar.gz"
+      collector_download_url="$base_url/v$version/${PACKAGE_NAME}-v${version}-aix-ppc64.tar.gz"
     else
-      collector_download_url="$base_url/${RELEASE_DIR_PREFIX}v$version/${PACKAGE_NAME}_v${version}_linux_${os_arch}.${package_type}"
+      collector_download_url="$base_url/v$version/${PACKAGE_NAME}_v${version}_linux_${os_arch}.${package_type}"
     fi
   else
     collector_download_url="$url"
@@ -673,7 +673,7 @@ set_download_urls()
       base_url=$DOWNLOAD_BASE
     fi
 
-    gpg_tar_download_url="$base_url/${RELEASE_DIR_PREFIX}v$version/gpg-keys.tar.gz"
+    gpg_tar_download_url="$base_url/v$version/gpg-keys.tar.gz"
   else
     gpg_tar_download_url="$gpg_tar_url"
   fi
