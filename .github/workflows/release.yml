@@ -2,9 +2,13 @@ name: release
 
 # Releases both builds from a plain semver tag (vX.Y.Z) into one GitHub release.
 # The create-release job creates the release as a prerelease up front, so the two
-# goreleaser runs, which run in parallel, both find it and add their artifacts to it
-# instead of racing to create it. The full build writes the release notes, the slim
-# build keeps them.
+# goreleaser runs, which run in parallel, both find it and only add their
+# artifacts to it. Once both are done, the release-notes job writes the notes: a
+# section per build, each with the changelog goreleaser generated for that build.
+#
+# Failed jobs can be re-run: create-release leaves an existing release alone, the
+# build jobs replace the assets an earlier attempt uploaded, and release-notes
+# rewrites the whole notes.
 on:
   push:
     tags:
@@ -14,17 +18,24 @@ on:
 permissions:
   contents: read
 
+# A second run for the same tag waits for the first instead of racing it.
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
   create-release:
     permissions:
       contents: write
     runs-on: ubuntu-latest
     steps:
-      # A re-run finds the release of the first attempt.
       - name: Create GitHub release
         run: |
-          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG exists, keeping it"
+          else
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --title "$TAG" --notes ""
+          fi
         env:
           TAG: ${{ github.ref_name }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -64,3 +75,32 @@ jobs:
       containers: true
       sbom: true
     secrets: inherit
+
+  release-notes:
+    needs: [release-full, release-slim]
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download changelogs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: changelog-*
+      # goreleaser's changelog starts with its own "## Changelog" heading, which
+      # the build heading replaces.
+      - name: Write release notes
+        run: |
+          notes() {
+            printf '## %s\n\n' "$1"
+            sed '/^## Changelog$/d' "changelog-$2/CHANGELOG.md"
+            printf '\n'
+          }
+          {
+            notes "Full build" dynatrace-bindplane-otel-collector
+            notes "Slim build" dynatrace-bindplane-otel-collector-slim
+          } > release-notes.md
+          cat release-notes.md
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file release-notes.md
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

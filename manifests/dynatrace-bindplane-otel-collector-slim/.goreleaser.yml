@@ -389,13 +389,15 @@ docker_digest:
 
 # https://goreleaser.com/customization/release/
 # Both builds are released from the same tag into one GitHub release, which the
-# release workflow creates up front. The full build writes the release notes, so
-# the slim build keeps them and only adds its artifacts.
+# release workflow creates up front. The release workflow also writes the notes,
+# from the changelog goreleaser saves to dist/CHANGELOG.md, so goreleaser keeps
+# them. A re-run replaces the assets an earlier attempt uploaded.
 release:
   draft: false
   # publish to a prerelease first
   prerelease: "true"
   mode: keep-existing
+  replace_existing_artifacts: true
 
 # The slim build shares the full build's bucket and version directory. Its files carry the
 # -slim name, so nothing collides. The install scripts and gpg-keys.tar.gz are uploaded by the
@@ -405,6 +407,13 @@ blobs:
   - provider: gs
     bucket: dbdot-release
     directory: "v{{ .Version }}"
+
+# Slim RC tags (slim/vX.Y.Z-rc.N) of earlier slim-only releases. Skip them when
+# looking up the previous tag, so the changelog covers everything since the last
+# release.
+git:
+  ignore_tags:
+    - "slim/*"
 
 # https://goreleaser.com/customization/changelog/
 changelog:

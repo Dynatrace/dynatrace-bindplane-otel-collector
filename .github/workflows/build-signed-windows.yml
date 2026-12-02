@@ -164,7 +164,8 @@ jobs:
             dist/collector_windows_${{ matrix.arch }}.exe
             dist/updater_windows_${{ matrix.arch }}.exe
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
+          overwrite: true
       # The bootstrap script is downloaded and executed by users, so it needs a
       # signature of its own: an unsigned .ps1 is not covered by publisher
       # allow-listing or by an AllSigned/RemoteSigned execution policy. It is
@@ -192,7 +193,8 @@ jobs:
           name: signed-install-script
           path: scripts/install/install_windows.ps1
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
+          overwrite: true
       - name: Copy Shared Files to MSI Build Directory
         run: |
           cp -r release_deps/plugins windows/
@@ -231,4 +233,5 @@ jobs:
           name: ${{ matrix.msi_name }}
           path: C:/build/${{ matrix.msi_name }}
           # Short lived because Go Releaser will upload the msi to a release (github release, gcs, etc)
-          retention-days: 1
+          retention-days: 7
+          overwrite: true
