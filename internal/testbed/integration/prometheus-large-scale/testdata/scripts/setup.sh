@@ -59,6 +59,18 @@ sed "s|\${NAMESPACE}|${NAMESPACE}|g" "${CONFIG_DIR}/rbac.yaml" | kubectl apply -
 # --- ScrapeConfig ----------------------------------------------------------
 sed "s|\${NAMESPACE}|${NAMESPACE}|g" "${CONFIG_DIR}/scrapeconfig.yaml" | kubectl apply -f -
 
+# --- Technology PodMonitors/ServiceMonitors --------------------------------
+# The monitor examples are templates. Fill their placeholders with the values
+# for this cluster; ${NAMESPACE} there is the workload's namespace, where the
+# monitor is created. Delete each monitor in teardown.sh.
+MONITOR_DIR="${CONFIG_DIR}/monitor-examples"
+
+# CoreDNS is preinstalled in kind.
+MONITOR_NAME=coredns-monitor NAMESPACE=kube-system POD_SELECTOR_KEY=k8s-app POD_SELECTOR_VALUE=kube-dns \
+ENDPOINT_PORT_NAME=metrics ENDPOINT_PATH=/metrics ENDPOINT_SCHEME=http \
+    envsubst '${MONITOR_NAME} ${NAMESPACE} ${POD_SELECTOR_KEY} ${POD_SELECTOR_VALUE} ${ENDPOINT_PORT_NAME} ${ENDPOINT_PATH} ${ENDPOINT_SCHEME}' \
+    < "${MONITOR_DIR}/podmonitor-coredns.yaml" | kubectl apply -f -
+
 # --- Helm repos ------------------------------------------------------------
 helm repo add open-telemetry https://open-telemetry.github.io/opentelemetry-helm-charts
 helm repo update
