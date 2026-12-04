@@ -357,11 +357,17 @@ docker_digest:
   name_template: "digests.txt"
 
 # https://goreleaser.com/customization/release/
+# Both builds are released from the same tag into one GitHub release, which the
+# release workflow creates up front as a draft. The release workflow also writes the notes,
+# from the changelog goreleaser saves to dist/CHANGELOG.md, so goreleaser keeps
+# them. A re-run replaces the assets an earlier attempt uploaded.
 release:
-  draft: false
-
-  # publish to a prerelease first
-  prerelease: "true"
+  # The draft the release workflow created. GitHub does not return drafts when
+  # looking a release up by tag, so goreleaser only finds it with use_existing_draft.
+  draft: true
+  use_existing_draft: true
+  mode: keep-existing
+  replace_existing_artifacts: true
   extra_files:
     - glob: "./dynatrace-bindplane-otel-collector*.msi"
     - glob: "./dynatrace-bindplane-otel-collector*.msi.sigstore.json"
@@ -385,8 +391,8 @@ blobs:
       - glob: "./scripts/install/install_windows.ps1"
       - glob: "./release_deps/gpg-keys.tar.gz"
 
-# Slim tags (slim/vX.Y.Z-rc.N) belong to the slim build. Skip them when looking
-# up the previous tag, so the changelog covers everything since the last full
+# Slim RC tags (slim/vX.Y.Z-rc.N) of earlier slim-only releases. Skip them when
+# looking up the previous tag, so the changelog covers everything since the last
 # release.
 git:
   ignore_tags:

@@ -8,13 +8,6 @@ partial:
 
 project_name: dynatrace-bindplane-otel-collector-slim
 
-# The slim build is released from slim RC tags (slim/vX.Y.Z-rc.N). The prefix
-# is stripped from {{ .Version }}, and only slim tags are considered when looking
-# up the previous tag for the changelog.
-# https://goreleaser.com/customization/monorepo/
-monorepo:
-  tag_prefix: slim/
-
 # Releases the slim build: archives, Linux packages, SBOMs, container images,
 # checksums and their signatures. Mirrors the layout of the OpenTelemetry
 # Collector Releases configs and the Dynatrace OTel Collector config, with two
@@ -26,9 +19,8 @@ before:
   hooks:
     - make release-prep-gpg DISTRO=slim CURR_VERSION={{ .Version }}
     # Build collector + updater binaries via ocb-driven `make`. Goreleaser picks
-    # them up below via `builder: prebuilt`. VERSION is passed because the
-    # Makefile only derives it from plain vX.Y.Z tags, so it would stamp
-    # `<previous full tag>-SNAPSHOT-<sha>` for a slim/vX.Y.Z-rc.N tag.
+    # them up below via `builder: prebuilt`. VERSION is passed so the binaries
+    # carry the version goreleaser releases.
     - make build-all-slim OUTDIR="tmp" VERSION=v{{ .Version }}
 
 after:
@@ -396,20 +388,33 @@ docker_digest:
   name_template: "digests.txt"
 
 # https://goreleaser.com/customization/release/
+# Both builds are released from the same tag into one GitHub release, which the
+# release workflow creates up front as a draft. The release workflow also writes the notes,
+# from the changelog goreleaser saves to dist/CHANGELOG.md, so goreleaser keeps
+# them. A re-run replaces the assets an earlier attempt uploaded.
 release:
-  draft: false
-  # Slim RC tags (slim/vX.Y.Z-rc.N) are published as prereleases.
-  prerelease: auto
+  # The draft the release workflow created. GitHub does not return drafts when
+  # looking a release up by tag, so goreleaser only finds it with use_existing_draft.
+  draft: true
+  use_existing_draft: true
+  mode: keep-existing
+  replace_existing_artifacts: true
 
 # The slim build shares the full build's bucket and version directory. Its files carry the
 # -slim name, so nothing collides. The install scripts and gpg-keys.tar.gz are uploaded by the
-# full build only, so installing a slim version with the install script needs --no-gpg-check
-# or a local key file (-gf) until the version tags of the builds are aligned.
+# full build only, they serve both builds.
 # https://console.cloud.google.com/storage/browser/dbdot-release
 blobs:
   - provider: gs
     bucket: dbdot-release
     directory: "v{{ .Version }}"
+
+# Slim RC tags (slim/vX.Y.Z-rc.N) of earlier slim-only releases. Skip them when
+# looking up the previous tag, so the changelog covers everything since the last
+# release.
+git:
+  ignore_tags:
+    - "slim/*"
 
 # https://goreleaser.com/customization/changelog/
 changelog:

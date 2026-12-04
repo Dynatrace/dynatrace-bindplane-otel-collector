@@ -1,13 +1,13 @@
 name: Release Test
 
-# Rehearses the release of a build. Runs the same pipeline as the release-full
-# and release-slim workflows (the reusable base-release.yml) as a dry run:
+# Rehearses the release of a build. Runs the same pipeline as the release
+# workflow (the reusable base-release.yml) as a dry run:
 # goreleaser skips publishing and signing, and nothing is uploaded to a release.
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Collector Version (vX.Y.Z for full, slim/vX.Y.Z-rc.N for slim)"
+        description: "Collector Version (vX.Y.Z)"
         required: true
         default: "v0.0.1"
       distro:
