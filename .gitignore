@@ -62,6 +62,7 @@ signed-install-script/
 # Ignore the AIX packages the build-aix job hands to the release job.
 # Same reason as above.
 aix-dist/
+bsd-dist/
 
 # Local performance testing and images
 ImagesAzure/

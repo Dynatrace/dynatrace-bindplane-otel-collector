@@ -54,6 +54,7 @@ jobs:
       product: dynatrace-bindplane-otel-collector
       build-msi: true
       build-aix: true
+      build-bsd: true
       gcs: true
       containers: true
     secrets: inherit
@@ -71,6 +72,7 @@ jobs:
     with:
       product: dynatrace-bindplane-otel-collector-slim
       build-msi: false
+      build-bsd: true
       gcs: true
       containers: true
       sbom: true

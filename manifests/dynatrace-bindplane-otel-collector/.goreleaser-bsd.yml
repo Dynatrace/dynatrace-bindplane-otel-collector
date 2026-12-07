@@ -1,0 +1,117 @@
+# BSD goreleaser configuration (FreeBSD, OpenBSD, NetBSD, DragonFly BSD).
+# Separate from the main .goreleaser.yml in this folder because each BSD builds from its
+# own manifest-<os>.yaml. Like .goreleaser-aix.yml, the main release publishes the BSD
+# archives and lists their hashes in the main SHA256SUMS, so this config only builds,
+# archives and signs. The install script installs these archives (install_unix.sh).
+
+version: 2
+
+project_name: dynatrace-bindplane-otel-collector
+
+before:
+  hooks:
+    - make release-prep-bsd CURR_VERSION={{ .Version }}
+    - make build-bsd OUTDIR="tmp" VERSION=v{{ .Version }}
+
+after:
+  hooks:
+    - cmd: rm -rf tmp
+
+# https://goreleaser.com/customization/builds/#import-pre-built-binaries
+# There is no BSD updater yet, so the archives hold the collector only.
+builds:
+  - id: collector
+    builder: prebuilt
+    binary: dynatrace-bindplane-otel-collector
+    goos: &bsd_goos
+      - freebsd
+      - openbsd
+      - netbsd
+      - dragonfly
+    goarch: &bsd_goarch
+      - amd64
+      - arm64
+      - arm
+      - riscv64
+    goarm: &bsd_goarm
+      - "7"
+    # Keep in step with BSD_RELEASE_PLATFORMS in the Makefile.
+    ignore: &bsd_ignore
+      - goos: freebsd
+        goarch: riscv64
+      - goos: netbsd
+        goarch: riscv64
+      # The full collector is larger than the 128 MB MAXTSIZ of OpenBSD/arm and NetBSD/evbarm;
+      # those platforms get the slim build only.
+      - goos: openbsd
+        goarch: arm
+      - goos: netbsd
+        goarch: arm
+      - goos: dragonfly
+        goarch: arm64
+      - goos: dragonfly
+        goarch: arm
+      - goos: dragonfly
+        goarch: riscv64
+    prebuilt:
+      path: tmp/collector_{{ .Os }}_{{ .Arch }}{{ .Ext }}
+
+# https://goreleaser.com/customization/archive/
+# The rc.d scripts go to install/, where install_unix.sh picks the one for the OS.
+archives:
+  - formats: [tar.gz]
+    name_template: "{{ .ProjectName }}-v{{ .Version }}-{{ .Os }}-{{ .Arch }}"
+    files:
+      - LICENSE
+      - src: release_deps/config.yaml
+        dst: "."
+        strip_parent: true
+      - src: release_deps/logging.yaml
+        dst: "."
+        strip_parent: true
+      - src: release_deps/plugins/*
+        dst: plugins
+        strip_parent: true
+      - src: release_deps/VERSION.txt
+        dst: "."
+        strip_parent: true
+      - src: release_deps/gpg-keys.tar.gz
+        dst: "."
+        strip_parent: true
+      - src: release_deps/rc.d/*
+        dst: install
+        strip_parent: true
+
+checksum:
+  disable: true
+
+# https://goreleaser.com/customization/sign/
+# The BSD install path verifies packages with GPG, as the AIX one does, so artifacts get a
+# GPG signature alongside the keyless cosign one.
+signs:
+  - id: cosign
+    cmd: cosign
+    signature: "${artifact}.sigstore.json"
+    artifacts: all
+    output: true
+    args:
+      - sign-blob
+      - "--bundle=${signature}"
+      - "${artifact}"
+      - "--yes"
+  - id: gpg
+    cmd: gpg
+    args:
+      - "--batch"
+      - "-u"
+      - "{{ .Env.GPG_FINGERPRINT }}"
+      - "--output"
+      - "${signature}"
+      - "--detach-sign"
+      - "${artifact}"
+    signature: "${artifact}.gpg.sig"
+    artifacts: all
+
+# The main goreleaser config writes the changelog
+changelog:
+  disable: true

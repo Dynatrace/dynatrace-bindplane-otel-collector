@@ -248,6 +248,8 @@ sboms:
 checksum:
   name_template: "{{ .ProjectName }}-v{{ .Version }}-SHA256SUMS"
   algorithm: sha256
+  extra_files:
+    - glob: "./bsd-dist/*.tar.gz"
 
 # https://goreleaser.com/customization/sign/
 # Keyless signing: cosign gets an ephemeral certificate from Fulcio using the
@@ -399,6 +401,8 @@ release:
   use_existing_draft: true
   mode: keep-existing
   replace_existing_artifacts: true
+  extra_files:
+    - glob: "./bsd-dist/*"
 
 # The slim build shares the full build's bucket and version directory. Its files carry the
 # -slim name, so nothing collides. The install scripts and gpg-keys.tar.gz are uploaded by the

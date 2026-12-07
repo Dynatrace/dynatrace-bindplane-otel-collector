@@ -226,6 +226,7 @@ checksum:
   extra_files:
     - glob: "./dynatrace-bindplane-otel-collector*.msi"
     - glob: "./aix-dist/*.tar.gz"
+    - glob: "./bsd-dist/*.tar.gz"
 
 # https://goreleaser.com/customization/sign/
 # Keyless signing: cosign gets an ephemeral certificate from Fulcio using the
@@ -372,6 +373,7 @@ release:
     - glob: "./dynatrace-bindplane-otel-collector*.msi"
     - glob: "./dynatrace-bindplane-otel-collector*.msi.sigstore.json"
     - glob: "./aix-dist/*"
+    - glob: "./bsd-dist/*"
     - glob: "./scripts/install/install_unix.sh"
     - glob: "./scripts/install/install_macos.sh"
     - glob: "./scripts/install/install_windows.ps1"
@@ -386,6 +388,7 @@ blobs:
       - glob: "./dynatrace-bindplane-otel-collector*.msi"
       - glob: "./dynatrace-bindplane-otel-collector*.msi.sigstore.json"
       - glob: "./aix-dist/*"
+      - glob: "./bsd-dist/*"
       - glob: "./scripts/install/install_unix.sh"
       - glob: "./scripts/install/install_macos.sh"
       - glob: "./scripts/install/install_windows.ps1"

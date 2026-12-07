@@ -745,6 +745,14 @@ release-prep-aix:
 	@rm release_deps/gpg/deb-revocations/.keep
 	@cd release_deps/gpg && tar -czf ../gpg-keys.tar.gz .
 
+# Downloads and sets up the dependencies packaged with the BSD archives of the
+# selected DISTRO: release-prep-gpg's files plus the rc.d scripts.
+.PHONY: release-prep-bsd
+release-prep-bsd:
+	$(MAKE) release-prep-gpg
+	@mkdir release_deps/rc.d
+	@cp service/bsd/dynatrace_bindplane_otel_collector.rc.subr service/bsd/dynatrace_bindplane_otel_collector.openbsd release_deps/rc.d/
+
 .PHONY: release-prep-gpg
 release-prep-gpg:
 	$(MAKE) release-prep
@@ -765,12 +773,19 @@ release-test:
 	@if [ "$(DISTRO)" = "full" ]; then \
 		$(MAKE) release-test-aix && rm -rf aix-dist && mkdir aix-dist && cp dist/*.tar.gz aix-dist/; \
 	fi
+# Both releases list the BSD archives in their SHA256SUMS, so the BSDs build first too.
+	$(MAKE) release-test-bsd && rm -rf bsd-dist && mkdir bsd-dist && cp dist/*.tar.gz bsd-dist/
 	SIGNING_KEY_FILE="fake-file" GORELEASER_CURRENT_TAG=$(SNAPSHOT_TAG) goreleaser release --parallelism 4 --timeout $(GORELEASER_TIMEOUT) --skip=publish --skip=validate --skip=sign $(if $(RELEASE_TEST_SKIP),--skip=$(RELEASE_TEST_SKIP)) --clean --snapshot --config $(GORELEASER_DIR)/.goreleaser.yml
 
 # Build AIX, skip release and signing, and ignore a dirty git tree
 .PHONY: release-test-aix
 release-test-aix:
 	GORELEASER_CURRENT_TAG=$(SNAPSHOT_TAG) goreleaser release --config manifests/dynatrace-bindplane-otel-collector/.goreleaser-aix.yml --parallelism 4 --timeout $(GORELEASER_TIMEOUT) --skip=publish --skip=validate --skip=sign --clean --snapshot
+
+# Build the BSDs of the selected DISTRO, skip release and signing, and ignore a dirty git tree
+.PHONY: release-test-bsd
+release-test-bsd:
+	GORELEASER_CURRENT_TAG=$(SNAPSHOT_TAG) goreleaser release --config $(GORELEASER_DIR)/.goreleaser-bsd.yml --parallelism 4 --timeout $(GORELEASER_TIMEOUT) --skip=publish --skip=validate --skip=sign --clean --snapshot
 
 .PHONY: agent-linux-amd64 agent-linux-arm64 agent-linux-arm agent-linux-ppc64 agent-linux-ppc64le
 agent-linux-amd64:
