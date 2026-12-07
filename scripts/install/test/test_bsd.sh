@@ -98,6 +98,20 @@ case "$out" in
   *"# PROVIDE: dynatrace_bindplane_otel_collector_slim"*'name="dynatrace_bindplane_otel_collector_slim"'*"home=\"/opt/$slim\""*"binary=\"\${home}/$slim\""*'run_user="dbdot"'*'run_group="dbdot"'*) ok rc-render-slim-freebsd ;;
   *) ko rc-render-slim-freebsd; echo "$out" | sed 's/^/  /' | head -30 ;;
 esac
+# rc.subr starts the command from ${name}_chdir, so the default must follow the rendered name
+# or the slim collector starts in / and can't read logging.yaml
+render FreeBSD dynatrace_bindplane_otel_collector.rc.subr slim /opt/$slim dbdot dbdot > /dev/null
+chdir=$(sed -e 's|^\. /etc/rc.subr$|load_rc_config() { :; }; run_rc_command() { :; }|' "$WORK/rc-out" > "$WORK/rc-out-src" &&
+  sh -c ". '$WORK/rc-out-src' x; eval echo \"\\\${\${name}_chdir}\"" 2>/dev/null)
+check rc-chdir-follows-name "$chdir" "/opt/$slim"
+# On NetBSD the start, stop and status commands are the script's own functions, which must
+# exist under the slim build's name too
+cmds=$(sh -c "uname() { echo NetBSD; }; . '$WORK/rc-out-src' x
+  for c in \"\$start_cmd\" \"\$stop_cmd\" \"\$status_cmd\"; do command -v \"\$c\" > /dev/null && echo \"ok \$c\" || echo \"missing \$c\"; done" 2>/dev/null)
+case "$cmds" in
+  *missing* | "") ko "rc-netbsd-cmds-defined ($cmds)" ;;
+  *) ok rc-netbsd-cmds-defined ;;
+esac
 out=$(render OpenBSD dynatrace_bindplane_otel_collector.openbsd full /srv/dbdot root wheel)
 case "$out" in
   *'home="/srv/dbdot"'*"daemon=\"\${home}/$full\""*'run_user="root"'*) ok rc-render-full-openbsd-root ;;
