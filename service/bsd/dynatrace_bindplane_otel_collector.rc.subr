@@ -1,0 +1,92 @@
+#!/bin/sh
+#
+# rc.d script for the Dynatrace Bindplane Distribution of OpenTelemetry Collector.
+# FreeBSD, DragonFly BSD and NetBSD (rc.subr).
+#
+# PROVIDE: dynatrace_bindplane_otel_collector
+# REQUIRE: NETWORKING DAEMON
+# KEYWORD: shutdown
+#
+# Enable with: dynatrace_bindplane_otel_collector=YES (NetBSD)
+#          or: dynatrace_bindplane_otel_collector_enable=YES (FreeBSD, DragonFly)
+
+. /etc/rc.subr
+
+name="dynatrace_bindplane_otel_collector"
+home="/opt/dynatrace-bindplane-otel-collector"
+binary="${home}/dynatrace-bindplane-otel-collector"
+pidfile="/var/run/${name}.pid"
+collector_env="BINDPLANE_COLLECTOR_HOME=${home} BINDPLANE_COLLECTOR_STORAGE=${home}/storage"
+
+case "$(uname -s)" in
+NetBSD)
+	rcvar="${name}"
+	command="${binary}"
+	command_args="--config ${home}/config.yaml"
+	# rc.subr matches the process name against $command, but ps truncates the
+	# long binary name, so track the process by its pidfile alone.
+	start_cmd="${name}_start"
+	stop_cmd="${name}_stop"
+	status_cmd="${name}_status"
+	;;
+*)
+	rcvar="${name}_enable"
+	# daemon(8) supervises the collector and restarts it when it exits.
+	procname="/usr/sbin/daemon"
+	command="/usr/sbin/daemon"
+	command_args="-f -r -P ${pidfile} /usr/bin/env ${collector_env} ${binary} --config ${home}/config.yaml"
+	# The collector reads manager.yaml and logging.yaml from its working directory.
+	# rc.subr runs the command from / unless ${name}_chdir is set.
+	: ${dynatrace_bindplane_otel_collector_chdir:="${home}"}
+	;;
+esac
+
+dynatrace_bindplane_otel_collector_pid()
+{
+	[ -f "${pidfile}" ] || return 1
+	_pid=$(cat "${pidfile}")
+	[ -n "${_pid}" ] && kill -0 "${_pid}" 2>/dev/null
+}
+
+dynatrace_bindplane_otel_collector_status()
+{
+	if dynatrace_bindplane_otel_collector_pid; then
+		echo "${name} is running as pid ${_pid}."
+	else
+		echo "${name} is not running."
+		return 1
+	fi
+}
+
+dynatrace_bindplane_otel_collector_stop()
+{
+	if ! dynatrace_bindplane_otel_collector_pid; then
+		echo "${name} not running."
+		return 0
+	fi
+	echo "Stopping ${name}."
+	kill "${_pid}"
+	_i=0
+	while kill -0 "${_pid}" 2>/dev/null && [ ${_i} -lt 30 ]; do
+		sleep 1
+		_i=$((_i + 1))
+	done
+	kill -0 "${_pid}" 2>/dev/null && kill -9 "${_pid}"
+	rm -f "${pidfile}"
+}
+
+dynatrace_bindplane_otel_collector_start()
+{
+	if dynatrace_bindplane_otel_collector_pid; then
+		echo "${name} already running as pid ${_pid}."
+		return 0
+	fi
+	echo "Starting ${name}."
+	cd "${home}" || return 1
+	/usr/bin/env ${collector_env} /usr/bin/nohup ${command} ${command_args} \
+	    >>"${home}/log/collector.out" 2>&1 &
+	echo $! > "${pidfile}"
+}
+
+load_rc_config "${name}"
+run_rc_command "$1"
