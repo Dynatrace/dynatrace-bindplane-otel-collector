@@ -23,9 +23,10 @@
 # jmxreceiver, or a component held back during an OTel bump). A pin is fine as
 # long as every manifest that contains the module uses the same version.
 #
-# Checked: OTel core, OTel contrib and dynatrace-bindplane-otel-contrib modules
-# in the component sections. replaces: and dist: are not components, so versions
-# pinned through replaces: are not checked here.
+# Every gomod: entry in the component sections is checked, both the
+# "- gomod: <module> <version>" and the "- name: ..." + "gomod: ..." forms.
+# replaces: and dist: are not components, so versions pinned through replaces:
+# are not checked here. The AIX-vs-full part overlaps with check-aix-manifest.sh.
 #
 # Usage: check-version-consistency.sh [manifest...]
 # Without arguments, every manifests/*/manifest*.yaml is checked.
@@ -44,11 +45,12 @@ components() {
 	for f in "$@"; do
 		awk -v file="$f" '
 			/^[a-z_]+:/ { s = $1 }
-			s ~ /^(extensions|exporters|processors|receivers|connectors|providers):$/ && $1 == "-" && $2 == "gomod:" {
-				line = $0; gsub(/"/, "", line); split(line, f, " ")
-				mod = f[3]; ver = f[4]
-				if (ver == "" || ver == "#") { print "missing version: " file ": " mod > "/dev/stderr"; exit 2 }
-				if (mod ~ /^(go\.opentelemetry\.io\/collector|github\.com\/open-telemetry\/opentelemetry-collector-contrib|github\.com\/dynatrace\/dynatrace-bindplane-otel-contrib)\//) print mod, ver, file
+			s ~ /^(extensions|exporters|processors|receivers|connectors|providers):$/ && ($1 == "gomod:" || ($1 == "-" && $2 == "gomod:")) {
+				line = $0; gsub(/"/, "", line); n = split(line, f, " ")
+				i = (f[1] == "-") ? 3 : 2
+				mod = f[i]; ver = f[i + 1]
+				if (ver == "" || ver ~ /^#/) { print "missing version: " file ": " mod > "/dev/stderr"; exit 2 }
+				print mod, ver, file
 			}' "$f"
 	done
 }

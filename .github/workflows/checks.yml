@@ -172,12 +172,11 @@ jobs:
         run: make check-fmt
 
   # Reads every manifest, so drift between the distros is caught whichever
-  # manifest changed. Needs no Go toolchain, so it does not wait for setup-tools.
+  # manifest changed. A plain shell script, so it needs neither setup-tools nor a
+  # large runner.
   check-version-consistency:
     if: ${{ needs.optimize_ci.outputs.skip != 'true' && needs.detect-changes.outputs.manifest == 'true' }}
-    runs-on:
-      group: bindplane-large
-      labels: ubuntu-latest-8-cores
+    runs-on: ubuntu-latest
     needs:
       - optimize_ci
       - detect-changes
@@ -224,9 +223,7 @@ jobs:
           key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}
           restore-keys: |
             ${{ runner.os }}-go-
-      # Only the full manifest pulls private Dynatrace Go modules.
       - name: Grant access to private Dynatrace Go modules
-        if: matrix.distro == 'full'
         uses: ./.github/actions/private-go-modules
         with:
           app-id: ${{ vars.PRIVATE_GO_MODULES_APP_ID }}
