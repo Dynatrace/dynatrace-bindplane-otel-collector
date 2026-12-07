@@ -221,7 +221,7 @@ created_bsd_user=true"
 # The service commands the install prints
 results() {
   sh -c ". '$WORK/lib.sh'; OS_TYPE=$1; SVC_PRE=$2; build=$3; set_build; version=1.2.3
-    PRIV_HINT=doas; display_results" 2>/dev/null
+    SUDO_CMD=doas; display_results" 2>/dev/null
 }
 out=$(results FreeBSD service full)
 case "$out" in
@@ -232,6 +232,13 @@ out=$(results OpenBSD rcctl slim)
 case "$out" in
   *"doas rcctl start dynatrace_bindplane_otel_collector_slim"*"doas rcctl check dynatrace_bindplane_otel_collector_slim"*"tail -F /opt/$slim/log/collector.log"*) ok results-openbsd ;;
   *) ko results-openbsd; echo "$out" | sed 's/^/  /' ;;
+esac
+# In a root shell the commands have no prefix
+out=$(sh -c ". '$WORK/lib.sh'; OS_TYPE=NetBSD; SVC_PRE=service; build=full; set_build; version=1.2.3; SUDO_CMD=; display_results" 2>/dev/null)
+case "$out" in
+  *"doas "* | *"sudo "*) ko results-root-shell-no-prefix; echo "$out" | sed 's/^/  /' ;;
+  *"Start Command:      "*"service dynatrace_bindplane_otel_collector start"*) ok results-root-shell-no-prefix ;;
+  *) ko results-root-shell-no-prefix; echo "$out" | sed 's/^/  /' ;;
 esac
 
 rm -rf "$WORK"

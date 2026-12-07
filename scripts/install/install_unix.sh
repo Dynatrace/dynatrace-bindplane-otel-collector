@@ -33,6 +33,22 @@ is_bsd() {
   return 1
 }
 
+# set_sudo_cmd sets SUDO_CMD, the prefix of the privileged commands the script prints. On
+# the BSDs it is the tool that ran the script, sudo or doas, or empty in a root shell. Linux
+# keeps sudo.
+set_sudo_cmd() {
+  SUDO_CMD=sudo
+  is_bsd || return 0
+  if [ -n "$SUDO_USER" ]; then
+    SUDO_CMD=sudo
+  elif [ -n "$DOAS_USER" ]; then
+    SUDO_CMD=doas
+  else
+    SUDO_CMD=""
+  fi
+}
+set_sudo_cmd
+
 # Determine the service manager for prereqs. AIX always uses SRC, even when a
 # systemctl or service command is also on PATH. OpenBSD runs rc.d scripts with
 # rcctl, and the other BSDs with service.
@@ -2364,15 +2380,15 @@ display_results()
       info "Stop Command:       $(fg_cyan "sudo systemctl stop $PACKAGE_NAME")$(reset)"
       info "Status Command:     $(fg_cyan "sudo systemctl status $PACKAGE_NAME")$(reset)"
     elif is_bsd; then
-      _priv="${PRIV_HINT:-sudo}"
+      _priv="${SUDO_CMD:+$SUDO_CMD }"
       if [ "$SVC_PRE" = "rcctl" ]; then
-        info "Start Command:      $(fg_cyan "$_priv rcctl start $BSD_SERVICE")$(reset)"
-        info "Stop Command:       $(fg_cyan "$_priv rcctl stop $BSD_SERVICE")$(reset)"
-        info "Status Command:     $(fg_cyan "$_priv rcctl check $BSD_SERVICE")$(reset)"
+        info "Start Command:      $(fg_cyan "${_priv}rcctl start $BSD_SERVICE")$(reset)"
+        info "Stop Command:       $(fg_cyan "${_priv}rcctl stop $BSD_SERVICE")$(reset)"
+        info "Status Command:     $(fg_cyan "${_priv}rcctl check $BSD_SERVICE")$(reset)"
       else
-        info "Start Command:      $(fg_cyan "$_priv service $BSD_SERVICE start")$(reset)"
-        info "Stop Command:       $(fg_cyan "$_priv service $BSD_SERVICE stop")$(reset)"
-        info "Status Command:     $(fg_cyan "$_priv service $BSD_SERVICE status")$(reset)"
+        info "Start Command:      $(fg_cyan "${_priv}service $BSD_SERVICE start")$(reset)"
+        info "Stop Command:       $(fg_cyan "${_priv}service $BSD_SERVICE stop")$(reset)"
+        info "Status Command:     $(fg_cyan "${_priv}service $BSD_SERVICE status")$(reset)"
       fi
     elif [ "$SVC_PRE" = "mkssys" ]; then
       info "Start Command:      $(fg_cyan "sudo startsrc -g $AIX_SRC_GROUP -e \"\$(cat $AIX_ENV_FILE)\"")$(reset)"
@@ -2383,10 +2399,10 @@ display_results()
       info "Stop Command:       $(fg_cyan "sudo service $PACKAGE_NAME stop")$(reset)"
       info "Status Command:     $(fg_cyan "sudo service $PACKAGE_NAME status")$(reset)"
     fi
-    _priv=sudo
-    if is_bsd; then _priv="${PRIV_HINT:-sudo}"; fi
-    info "Logs Command:       $(fg_cyan "$_priv tail $(tail_follow_flag) ${DBDOT_CONFIG_HOME}/log/collector.log")$(reset)"
-    info "Uninstall Command:  $(fg_cyan "$_priv sh -c \"\$(curl -fsSlL ${DOWNLOAD_BASE}/v${version}/install_unix.sh)\" install_unix.sh -r --build ${build}")$(reset)"
+    _priv="sudo "
+    if is_bsd; then _priv="${SUDO_CMD:+$SUDO_CMD }"; fi
+    info "Logs Command:       $(fg_cyan "${_priv}tail $(tail_follow_flag) ${DBDOT_CONFIG_HOME}/log/collector.log")$(reset)"
+    info "Uninstall Command:  $(fg_cyan "${_priv}sh -c \"\$(curl -fsSlL ${DOWNLOAD_BASE}/v${version}/install_unix.sh)\" install_unix.sh -r --build ${build}")$(reset)"
     decrease_indent
 
     banner 'Support'
@@ -2601,6 +2617,12 @@ bsd_start_service()
 # bsd_uninstall_service stops and disables the service and removes its rc.d script.
 bsd_uninstall_service()
 {
+  # Revoke the collector user's sudo and doas rules first, as the Linux package does, so it
+  # can't start the service again while it is removed.
+  info "Removing sudo and doas rules..."
+  bsd_remove_privileges
+  succeeded
+
   info "Stopping service..."
   if [ -f "$BSD_RC_SCRIPT" ] && bsd_service status > /dev/null 2>&1; then
     bsd_service stop > /dev/null 2>&1 || error_exit "$LINENO" "Failed to stop service"
@@ -2779,6 +2801,349 @@ bsd_check_leftover_files()
   fi
 }
 
+# bsd_find_tool <sudo|doas|visudo> prints the absolute path of the tool. It probes base and
+# package directories instead of PATH, since an rc.d PATH misses the package ones, and on
+# OpenBSD would find base doas but not a packaged sudo.
+bsd_find_tool()
+{
+  case "$1" in
+    sudo) _bsd_tools="/usr/local/bin/sudo /usr/pkg/bin/sudo /usr/bin/sudo" ;;
+    doas) _bsd_tools="/usr/bin/doas /usr/local/bin/doas /usr/pkg/bin/doas" ;;
+    visudo) _bsd_tools="/usr/local/sbin/visudo /usr/pkg/sbin/visudo /usr/sbin/visudo" ;;
+    *) return 1 ;;
+  esac
+  for _bsd_tool in $_bsd_tools; do
+    if [ -x "$_bsd_tool" ]; then
+      command printf '%s\n' "$_bsd_tool"
+      return 0
+    fi
+  done
+  return 1
+}
+
+# bsd_sudo_allows <sudo> <command...> succeeds when sudo lets the current user run the exact
+# command without a password. Both tools exit 1 when they refuse, with different messages,
+# so only the exit code counts.
+bsd_sudo_allows()
+{
+  _bsd_sudo=$1
+  shift
+  "$_bsd_sudo" -n -l "$@" > /dev/null 2>&1
+}
+
+# shellcheck disable=SC2034 # read by the callers and tests
+# bsd_priv_lookup <command...> sets BSD_PRIV_TOOL to the tool the current user runs the
+# privileged command with: sudo only when sudo -n -l allows that exact command, since sudo
+# can be installed without the drop-in being read (OpenBSD before the install adds the
+# includedir line), else doas when installed. It fails when neither applies. The BSD updater
+# must make the same choice.
+bsd_priv_lookup()
+{
+  BSD_PRIV_TOOL=""
+  if _bsd_sudo=$(bsd_find_tool sudo) && bsd_sudo_allows "$_bsd_sudo" "$@"; then
+    BSD_PRIV_TOOL=$_bsd_sudo
+    return 0
+  fi
+  if _bsd_doas=$(bsd_find_tool doas); then
+    BSD_PRIV_TOOL=$_bsd_doas
+    return 0
+  fi
+  return 1
+}
+
+# bsd_priv_commands prints the commands the collector user may run as root, one per line:
+# start, stop and restart of its service, by absolute path. doas matches the command
+# literally, and its args exactly, so each action is its own rule.
+bsd_priv_commands()
+{
+  for _bsd_action in start stop restart; do
+    if [ "$OS_TYPE" = "OpenBSD" ]; then
+      command printf '/usr/sbin/rcctl %s %s\n' "$_bsd_action" "$BSD_SERVICE"
+    else
+      command printf '/usr/sbin/service %s %s\n' "$BSD_SERVICE" "$_bsd_action"
+    fi
+  done
+}
+
+# bsd_sudoers_dir and bsd_sudoers_file print where the packaged sudo reads its drop-ins and
+# its main file on this BSD.
+bsd_sudoers_dir()
+{
+  if [ -n "$BSD_SUDOERS_DIR" ]; then command printf '%s' "$BSD_SUDOERS_DIR"; return; fi
+  case "$OS_TYPE" in
+    OpenBSD) command printf '/etc/sudoers.d' ;;
+    NetBSD) command printf '/usr/pkg/etc/sudoers.d' ;;
+    *) command printf '/usr/local/etc/sudoers.d' ;;
+  esac
+}
+bsd_sudoers_file()
+{
+  if [ -n "$BSD_SUDOERS" ]; then command printf '%s' "$BSD_SUDOERS"; return; fi
+  case "$OS_TYPE" in
+    OpenBSD) command printf '/etc/sudoers' ;;
+    NetBSD) command printf '/usr/pkg/etc/sudoers' ;;
+    *) command printf '/usr/local/etc/sudoers' ;;
+  esac
+}
+
+# bsd_doas_conf <doas> prints the config file the doas binary reads, which is compiled in:
+# /etc/doas.conf in OpenBSD base, and under the package prefix elsewhere.
+bsd_doas_conf()
+{
+  if [ -n "$BSD_DOAS_CONF" ]; then command printf '%s' "$BSD_DOAS_CONF"; return; fi
+  _bsd_conf=$(grep -ao '/[A-Za-z0-9/._-]*doas\.conf' "$1" 2> /dev/null | head -n 1)
+  if [ -z "$_bsd_conf" ]; then
+    case "$OS_TYPE" in
+      OpenBSD) _bsd_conf=/etc/doas.conf ;;
+      NetBSD) _bsd_conf=/usr/pkg/etc/doas.conf ;;
+      *) _bsd_conf=/usr/local/etc/doas.conf ;;
+    esac
+  fi
+  command printf '%s' "$_bsd_conf"
+}
+
+# bsd_file_safe <file> succeeds when root owns the file and neither its group nor others can
+# write it. doas refuses every user, admins included, when its live config fails this, and
+# sudo skips such a file.
+bsd_file_safe()
+{
+  _bsd_ls=$(ls -ln "$1" 2> /dev/null) || return 1
+  # shellcheck disable=SC2086 # split the listing into its fields
+  set -- $_bsd_ls
+  [ "$3" = "${BSD_ROOT_UID:-0}" ] || return 1
+  case "$1" in
+    ?????w* | ????????w*) return 1 ;;
+  esac
+  return 0
+}
+
+# bsd_set_owner gives a staged file to root. Tests set BSD_ROOT_UID to their own user.
+bsd_set_owner()
+{
+  chown "${BSD_ROOT_UID:-0}" "$1"
+}
+
+# bsd_strip_block <begin> <end> <file> prints the file without the lines from <begin> to
+# <end>, matched as whole lines.
+bsd_strip_block()
+{
+  awk -v b="$1" -v e="$2" '$0 == b { skip = 1 } !skip { print } $0 == e { skip = 0 }' "$3"
+}
+
+# bsd_install_sudoers writes the sudoers drop-in that lets the collector user stop, start and
+# restart its service, so the updater can replace the collector's files. It is written even
+# when sudo isn't installed, so sudo works once it is. The drop-in is staged under a name with
+# a dot, which sudo skips, checked with visudo when installed, then renamed into place. Any
+# process running as the collector user can run these commands, so they never take a path or
+# argument that user controls.
+bsd_install_sudoers()
+{
+  _bsd_dir=$(bsd_sudoers_dir)
+  _bsd_dropin="$_bsd_dir/$PACKAGE_NAME"
+  _bsd_stage="$_bsd_dropin.tmp"
+  if [ ! -d "$_bsd_dir" ]; then
+    mkdir -p "$_bsd_dir" && chmod 0750 "$_bsd_dir" || { warn "Failed to create $_bsd_dir"; return 1; }
+  fi
+  rm -f "$_bsd_stage"
+  (
+    umask 077
+    {
+      command printf '# Sudoers drop-in for the Dynatrace Bindplane Distribution of OpenTelemetry Collector.\n'
+      command printf '# Written by install_unix.sh for runtime user "%s". It lets the updater stop and start\n' "$RUN_USER"
+      command printf '# the collector service while it replaces the collector'"'"'s files. Any process running as\n'
+      command printf '# "%s" can run these commands. Don'"'"'t add others. The updater has no TTY.\n' "$RUN_USER"
+      command printf 'Defaults:%s !requiretty\n' "$RUN_USER"
+      bsd_priv_commands | while read -r _bsd_rule; do
+        command printf '%s ALL=(root) NOPASSWD: %s\n' "$RUN_USER" "$_bsd_rule"
+      done
+    } > "$_bsd_stage"
+  ) || { rm -f "$_bsd_stage"; warn "Failed to write $_bsd_stage"; return 1; }
+  bsd_set_owner "$_bsd_stage" && chmod 0440 "$_bsd_stage"
+  if _bsd_visudo=$(bsd_find_tool visudo) && ! "$_bsd_visudo" -cf "$_bsd_stage" > /dev/null 2>&1; then
+    rm -f "$_bsd_stage"
+    warn "The sudoers drop-in failed validation, so $_bsd_dropin was left unchanged"
+    return 1
+  fi
+  if ! bsd_file_safe "$_bsd_stage" || ! mv -f "$_bsd_stage" "$_bsd_dropin"; then
+    rm -f "$_bsd_stage"
+    warn "Failed to install $_bsd_dropin"
+    return 1
+  fi
+}
+
+BSD_SUDOERS_INCLUDE_BEGIN="# BEGIN dynatrace-bindplane-otel-collector sudoers.d include (managed by install_unix.sh, do not edit)"
+BSD_SUDOERS_INCLUDE_END="# END dynatrace-bindplane-otel-collector sudoers.d include"
+
+# bsd_include_sudoers_d makes sudo read its drop-in folder. OpenBSD's sudo package ships a
+# sudoers without an includedir line, so the drop-in is never read until one is added. It only
+# edits an existing sudoers, since creating one would replace the package's on install. The
+# edit is staged in the same folder, checked with visudo, owner and mode, then renamed into place.
+bsd_include_sudoers_d()
+{
+  _bsd_main=$(bsd_sudoers_file)
+  _bsd_dir=$(bsd_sudoers_dir)
+  [ -f "$_bsd_main" ] || return 0
+  if grep -Eq "^[[:space:]]*[@#]includedir[[:space:]]+$_bsd_dir/?[[:space:]]*\$" "$_bsd_main"; then
+    return 0
+  fi
+  _bsd_visudo=$(bsd_find_tool visudo) || { warn "visudo not found, so $_bsd_main was left unchanged"; return 1; }
+  _bsd_stage=$(mktemp "${_bsd_main%/*}/.sudoers.dbdot.XXXXXX") || { warn "Failed to stage $_bsd_main"; return 1; }
+  {
+    cat "$_bsd_main"
+    # Keep the block on its own lines when the file lacks a trailing newline
+    [ -z "$(tail -c 1 "$_bsd_main")" ] || command printf '\n'
+    command printf '%s\n@includedir %s\n%s\n' "$BSD_SUDOERS_INCLUDE_BEGIN" "$_bsd_dir" "$BSD_SUDOERS_INCLUDE_END"
+  } > "$_bsd_stage"
+  bsd_set_owner "$_bsd_stage" && chmod 0440 "$_bsd_stage"
+  if ! "$_bsd_visudo" -cf "$_bsd_stage" > /dev/null 2>&1 || ! bsd_file_safe "$_bsd_stage" || ! mv -f "$_bsd_stage" "$_bsd_main"; then
+    rm -f "$_bsd_stage"
+    warn "Adding \"@includedir $_bsd_dir\" to $_bsd_main failed validation, so it was left unchanged"
+    return 1
+  fi
+}
+
+# bsd_remove_sudoers_include removes the includedir block, once no drop-in of either build is left.
+bsd_remove_sudoers_include()
+{
+  _bsd_main=$(bsd_sudoers_file)
+  _bsd_dir=$(bsd_sudoers_dir)
+  [ -f "$_bsd_main" ] && grep -qxF "$BSD_SUDOERS_INCLUDE_BEGIN" "$_bsd_main" || return 0
+  for _bsd_other in "$_bsd_dir"/dynatrace-bindplane-otel-collector*; do
+    [ -e "$_bsd_other" ] && return 0
+  done
+  _bsd_stage=$(mktemp "${_bsd_main%/*}/.sudoers.dbdot.XXXXXX") || return 1
+  bsd_strip_block "$BSD_SUDOERS_INCLUDE_BEGIN" "$BSD_SUDOERS_INCLUDE_END" "$_bsd_main" > "$_bsd_stage"
+  bsd_set_owner "$_bsd_stage" && chmod 0440 "$_bsd_stage"
+  _bsd_visudo=$(bsd_find_tool visudo) || _bsd_visudo=""
+  if { [ -n "$_bsd_visudo" ] && ! "$_bsd_visudo" -cf "$_bsd_stage" > /dev/null 2>&1; } || ! bsd_file_safe "$_bsd_stage" || ! mv -f "$_bsd_stage" "$_bsd_main"; then
+    rm -f "$_bsd_stage"
+    warn "Removing the includedir block from $_bsd_main failed validation, so it was left unchanged"
+    return 1
+  fi
+}
+
+# bsd_edit_doas <add|remove> puts the collector user's rules in a marked block at the end of
+# doas.conf, where they win over earlier rules (doas applies the last match), or removes the
+# block. doas has no include folder. A broken, group- or world-writable, or non-root-owned
+# doas.conf locks every user out of doas, so the edit is staged in the same folder, checked
+# with doas -C, owner and mode, then renamed into place, and the live file is left alone on any
+# failure. Nothing happens when doas isn't installed.
+bsd_edit_doas()
+{
+  _bsd_doas=$(bsd_find_tool doas) || return 0
+  _bsd_conf=$(bsd_doas_conf "$_bsd_doas")
+  _bsd_begin="# BEGIN $PACKAGE_NAME (managed by install_unix.sh, do not edit)"
+  _bsd_end="# END $PACKAGE_NAME"
+  if [ -f "$_bsd_conf" ]; then
+    if [ "$1" = remove ] && ! grep -qxF "$_bsd_begin" "$_bsd_conf"; then return 0; fi
+    if ! bsd_file_safe "$_bsd_conf"; then
+      warn "$_bsd_conf is not owned by root or can be written by others, which doas refuses, so it was left unchanged"
+      return 1
+    fi
+  elif [ "$1" = remove ]; then
+    return 0
+  fi
+  _bsd_mode=0644
+  case "$(ls -l "$_bsd_conf" 2> /dev/null)" in
+    -rw-------*) _bsd_mode=0600 ;;
+  esac
+  _bsd_stage=$(mktemp "${_bsd_conf%/*}/.doas.conf.dbdot.XXXXXX") || { warn "Failed to stage $_bsd_conf"; return 1; }
+  {
+    if [ -f "$_bsd_conf" ]; then
+      bsd_strip_block "$_bsd_begin" "$_bsd_end" "$_bsd_conf"
+    fi
+    if [ "$1" = add ]; then
+      command printf '%s\n' "$_bsd_begin"
+      bsd_priv_commands | while read -r _bsd_cmd _bsd_args; do
+        command printf 'permit nopass %s as root cmd %s args %s\n' "$RUN_USER" "$_bsd_cmd" "$_bsd_args"
+      done
+      command printf '%s\n' "$_bsd_end"
+    fi
+  } > "$_bsd_stage"
+  bsd_set_owner "$_bsd_stage" && chmod "$_bsd_mode" "$_bsd_stage"
+  if ! "$_bsd_doas" -C "$_bsd_stage" > /dev/null 2>&1 || ! bsd_file_safe "$_bsd_stage"; then
+    rm -f "$_bsd_stage"
+    warn "The edited $_bsd_conf failed validation, so it was left unchanged"
+    return 1
+  fi
+  # Removing the only block of a doas.conf the install created leaves no file, as before
+  if [ "$1" = remove ] && [ ! -s "$_bsd_stage" ]; then
+    rm -f "$_bsd_stage" "$_bsd_conf"
+    return 0
+  fi
+  if ! mv -f "$_bsd_stage" "$_bsd_conf"; then
+    rm -f "$_bsd_stage"
+    warn "Failed to install $_bsd_conf"
+    return 1
+  fi
+}
+bsd_install_doas() { bsd_edit_doas add; }
+bsd_remove_doas() { bsd_edit_doas remove; }
+
+# bsd_check_priv runs the lookup the updater makes, as the collector user, for each command,
+# and warns when neither tool would let it run them. It changes nothing.
+bsd_check_priv()
+{
+  _bsd_sudo=$(bsd_find_tool sudo) || _bsd_sudo=""
+  _bsd_doas=$(bsd_find_tool doas) || _bsd_doas=""
+  if [ -z "$_bsd_sudo" ] && [ -z "$_bsd_doas" ]; then
+    # The sudoers drop-in is already written, so sudo works once installed. OpenBSD's sudoers
+    # gets its includedir line only from the installer, and doas.conf only gets rules from it.
+    warn "Neither sudo nor doas is installed, so remote updates will fail."
+    if [ "$OS_TYPE" = "OpenBSD" ]; then
+      warn "After installing sudo, run the installer again so /etc/sudoers gets the @includedir line for the sudoers rules already in place."
+    else
+      warn "The sudoers rules are already in place, so installing sudo is enough. To use doas instead, install it and run the installer again."
+    fi
+    return 0
+  fi
+  _bsd_failed=""
+  _bsd_tool_used=""
+  while read -r _bsd_rule; do
+    # shellcheck disable=SC2086 # split the rule into the command and its arguments
+    if [ -n "$_bsd_sudo" ] && run_as_collector "$_bsd_sudo" -n -l $_bsd_rule > /dev/null 2>&1; then
+      _bsd_tool_used=sudo
+    elif [ -n "$_bsd_doas" ] && run_as_collector "$_bsd_doas" -C "$(bsd_doas_conf "$_bsd_doas")" $_bsd_rule > /dev/null 2>&1; then
+      _bsd_tool_used=doas
+    else
+      _bsd_failed="${_bsd_failed:+$_bsd_failed, }$_bsd_rule"
+    fi
+  done << EOF
+$(bsd_priv_commands)
+EOF
+  if [ -n "$_bsd_failed" ]; then
+    warn "Neither sudo nor doas lets $RUN_USER run [$_bsd_failed], so remote updates will fail."
+  else
+    info "$RUN_USER can run its service commands with $_bsd_tool_used."
+  fi
+}
+
+# bsd_setup_privileges lets an unprivileged collector user run its service commands through
+# sudo or doas, and removes those rules from a root install, as the Linux package does with
+# its sudoers drop-in.
+bsd_setup_privileges()
+{
+  if [ "$DBDOT_UNPRIVILEGED" != "true" ]; then
+    bsd_remove_privileges
+    return 0
+  fi
+  info "Allowing $RUN_USER to stop and start its service through sudo or doas..."
+  bsd_install_sudoers || true
+  if [ "$OS_TYPE" = "OpenBSD" ]; then bsd_include_sudoers_d || true; fi
+  bsd_install_doas || true
+  bsd_check_priv
+}
+
+# bsd_remove_privileges removes the sudoers drop-in, the doas block and, once no drop-in is
+# left, OpenBSD's includedir block.
+bsd_remove_privileges()
+{
+  _bsd_dropin="$(bsd_sudoers_dir)/$PACKAGE_NAME"
+  if [ -f "$_bsd_dropin" ]; then rm -f "$_bsd_dropin"; fi
+  bsd_remove_doas || true
+  if [ "$OS_TYPE" = "OpenBSD" ]; then bsd_remove_sudoers_include || true; fi
+}
+
 # install_bsd installs the BSD tar.gz into $DBDOT_CONFIG_HOME and its rc.d script. By default
 # the collector runs as DBDOT_USER, which owns the install directory, as on Linux. Root
 # then never writes in that directory, since the user could have replaced any entry with
@@ -2847,6 +3212,8 @@ install_bsd()
     rm -f "$_rc_rendered"
     error_exit "$LINENO" "Failed to install $BSD_RC_SCRIPT"
   fi
+
+  bsd_setup_privileges
 }
 
 # bsd_remove_install removes what the package installed and the collector wrote, by name,
