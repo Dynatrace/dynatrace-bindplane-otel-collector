@@ -1,9 +1,9 @@
 # All source code and documents, used when checking for misspellings
 ALLDOC := $(shell find . \( -name "*.md" -o -name "*.yaml" \) \
                                 -type f | sort)
-# Exclude the ocb-generated ./build/ and ./build-slim/ trees — they are
-# throwaway modules, not part of the repo.
-ALL_MODULES := $(shell find . -type f -name "go.mod" -not -path "./build/*" -not -path "./build-slim/*" -exec dirname {} \; | sort )
+# Exclude the ocb-generated ./build/ and ./build-*/ trees (slim, and the per-OS
+# BSD builds) — they are throwaway modules, not part of the repo.
+ALL_MODULES := $(shell find . -type f -name "go.mod" -not -path "./build/*" -not -path "./build-*/*" -exec dirname {} \; | sort )
 # End-to-end test modules. They need a built collector binary (and, for some
 # suites, Docker or a kind cluster), so the unit-test targets skip them. They are
 # run by .github/workflows/e2e.yaml.
@@ -86,6 +86,7 @@ DISTRO ?= full
 ifeq ($(DISTRO),full)
 MANIFEST ?= manifests/dynatrace-bindplane-otel-collector/manifest.yaml
 BUILD_DIR ?= ./build
+BSD_BUILD_DIR_BASE = ./build
 AGENT_NAME = com.dynatrace.bindplane.otel.collector
 AGENT_DESCRIPTION = Dynatrace Bindplane Distribution of OpenTelemetry Collector
 AGENT_ARTIFACT = collector
@@ -97,6 +98,7 @@ RELEASE_TEST_SKIP ?= docker
 else ifeq ($(DISTRO),slim)
 MANIFEST ?= manifests/dynatrace-bindplane-otel-collector-slim/manifest.yaml
 BUILD_DIR ?= ./build-slim
+BSD_BUILD_DIR_BASE = ./build-slim
 AGENT_NAME = com.dynatrace.bindplane.otel.collector-slim
 AGENT_DESCRIPTION = Dynatrace Bindplane Distribution of OpenTelemetry Collector (slim)
 AGENT_ARTIFACT = collector-slim
@@ -204,6 +206,11 @@ install-ocb:
 	go install go.opentelemetry.io/collector/cmd/builder@$(OCB_VERSION)
 AGENT_MAIN ?= extension/opampconnectionextension/cmd/main/main.go
 MANIFEST_AIX ?= manifests/dynatrace-bindplane-otel-collector/manifest-aix.yaml
+
+# The BSDs build from per-OS manifests next to the DISTRO's manifest.yaml
+# (manifest-<os>.yaml), which ocb generates into $(BSD_BUILD_DIR_BASE)-<os>.
+BSD_OSES := freebsd openbsd netbsd dragonfly
+BSD_MANIFEST_DIR = $(GORELEASER_DIR)
 
 # verify-manifest is the CI gate: regenerate sources from the manifest and
 # compile them. Fails on any unresolvable component, missing replace, or
@@ -320,6 +327,48 @@ check-aix-manifest:
 .PHONY: check-version-consistency
 check-version-consistency:
 	./scripts/check-version-consistency.sh
+# Builds the BSD collector of the selected DISTRO for one OS/arch from that OS's
+# manifest, e.g. `make build-freebsd-amd64` or `make build-openbsd-arm64 DISTRO=slim`.
+# There is no BSD updater or container-init yet, so only the collector is built.
+define BSD_BUILD_RULE
+build-$(1)-%:
+	CGO_ENABLED=0 GOOS=$(1) GOARCH=$$* $$(MAKE) agent MANIFEST=$$(BSD_MANIFEST_DIR)/manifest-$(1).yaml BUILD_DIR=$$(BSD_BUILD_DIR_BASE)-$(1)
+endef
+$(foreach os,$(BSD_OSES),$(eval $(call BSD_BUILD_RULE,$(os))))
+
+# BSD platforms the collector is released for. Not every Go port builds: OpenBSD
+# ppc64 lacks gopsutil's per-arch files, and Go has no FreeBSD riscv64 port.
+BSD_RELEASE_PLATFORMS := freebsd-amd64 freebsd-arm64 freebsd-arm openbsd-amd64 openbsd-arm64 openbsd-arm openbsd-riscv64 netbsd-amd64 netbsd-arm64 netbsd-arm dragonfly-amd64
+# The full collector's text is larger than the fixed 128 MB MAXTSIZ of OpenBSD/arm and
+# NetBSD/evbarm, so the kernel won't run it there. Only the slim build is released for those.
+ifeq ($(DISTRO),full)
+BSD_RELEASE_PLATFORMS := $(filter-out openbsd-arm netbsd-arm,$(BSD_RELEASE_PLATFORMS))
+endif
+
+# Builds every BSD platform of the selected DISTRO, one at a time, since each OS
+# reuses its generated build directory.
+.PHONY: build-bsd
+build-bsd:
+	$(MAKE) $(addprefix build-,$(BSD_RELEASE_PLATFORMS))
+
+# Generates and compiles each BSD build of the selected DISTRO, the same way
+# verify-manifest does for the main manifest.
+.PHONY: verify-manifest-bsd
+verify-manifest-bsd:
+	@set -e; for os in $(BSD_OSES); do \
+		GOOS=$$os GOARCH=amd64 $(MAKE) verify-manifest MANIFEST=$(BSD_MANIFEST_DIR)/manifest-$$os.yaml BUILD_DIR=$(BSD_BUILD_DIR_BASE)-$$os; \
+	done
+
+# Checks that every component in the BSD manifests is in the main manifest at the
+# same version, and that they replace gopsutil with the Bindplane fork.
+BSD_MANIFEST_BUILDS := dynatrace-bindplane-otel-collector
+.PHONY: check-bsd-manifest
+check-bsd-manifest:
+	@set -e; for build in $(BSD_MANIFEST_BUILDS); do \
+		for os in $(BSD_OSES); do \
+			./scripts/check-aix-manifest.sh manifests/$$build/manifest.yaml manifests/$$build/manifest-$$os.yaml; \
+		done; \
+	done
 
 # Checks the AIX feature gate skip list against the gates the AIX components register:
 # every hardcoded gate is registered or skipped, and no skipped gate is registered.

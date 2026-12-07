@@ -1,5 +1,7 @@
 build
 build-slim
+# ocb output of the per-OS BSD manifests (build-freebsd, build-slim-openbsd, ...)
+/build-*/
 cover.out
 cover.html
 local
