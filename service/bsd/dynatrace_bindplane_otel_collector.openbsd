@@ -3,10 +3,16 @@
 # rc.d script for the Dynatrace Bindplane Distribution of OpenTelemetry Collector (OpenBSD rcctl).
 # Enable with: rcctl enable dynatrace_bindplane_otel_collector
 
+# install_unix.sh sets these lines for the build, install directory and runtime user
+# it installs. The service name is the file name.
 home="/opt/dynatrace-bindplane-otel-collector"
 daemon="${home}/dynatrace-bindplane-otel-collector"
+run_user="root"
+run_group="wheel"
 daemon_flags="--config ${home}/config.yaml"
 daemon_execdir="${home}"
+# rc_exec runs the daemon as daemon_user through su.
+daemon_user="${run_user}"
 
 . /etc/rc.d/rc.subr
 
