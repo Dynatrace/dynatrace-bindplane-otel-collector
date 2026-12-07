@@ -313,8 +313,8 @@ verify-manifest-aix:
 check-aix-manifest:
 	./scripts/check-aix-manifest.sh
 
-# Checks that the OpenTelemetry core and contrib components in all manifests
-# share one version per group (v0.x and graduated v1+ separately).
+# Checks that each component module has the same version in every manifest
+# (full, slim, AIX).
 .PHONY: check-version-consistency
 check-version-consistency:
 	./scripts/check-version-consistency.sh
