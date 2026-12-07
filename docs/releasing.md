@@ -103,7 +103,7 @@ Then edit the draft GitHub release, set it as the latest release, and publish it
 - [ ] `release` workflow green (full and slim)
 - [ ] Release notes checked, component release notes linked
 - [ ] Installed, connected to Bindplane, tested with a configuration
-- [ ] Pre-release flag cleared and release marked latest
+- [ ] Pre-release flag cleared, release published and marked as latest
 
 ## Testing a release locally
 
