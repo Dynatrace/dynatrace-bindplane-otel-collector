@@ -1,5 +1,5 @@
 # The DragonFly BSD build: manifest.yaml minus the components that do not compile on DragonFly BSD.
-# Removed: datadogexporter datadogreceiver filestatsreceiver.
+# Removed: datadogexporter datadogreceiver.
 # Every component must also be in manifest.yaml at the same version.
 dist:
   name: dynatrace-bindplane-otel-collector
@@ -161,6 +161,7 @@ receivers:
   - gomod: github.com/open-telemetry/opentelemetry-collector-contrib/receiver/dockerstatsreceiver v0.166.0
   - gomod: github.com/open-telemetry/opentelemetry-collector-contrib/receiver/elasticsearchreceiver v0.166.0
   - gomod: github.com/open-telemetry/opentelemetry-collector-contrib/receiver/filelogreceiver v0.166.0
+  - gomod: github.com/open-telemetry/opentelemetry-collector-contrib/receiver/filestatsreceiver v0.166.0
   - gomod: github.com/open-telemetry/opentelemetry-collector-contrib/receiver/flinkmetricsreceiver v0.166.0
   - gomod: github.com/open-telemetry/opentelemetry-collector-contrib/receiver/fluentforwardreceiver v0.166.0
   - gomod: github.com/open-telemetry/opentelemetry-collector-contrib/receiver/githubreceiver v0.166.0
@@ -286,6 +287,12 @@ replaces:
 
   # Pinned for a release along with the resource detection processor. Remove once the processor is unpinned.
   - github.com/open-telemetry/opentelemetry-collector-contrib/internal/metadataproviders => github.com/open-telemetry/opentelemetry-collector-contrib/internal/metadataproviders v0.165.0
+
+  # The file stats receiver does not compile on OpenBSD or DragonFly BSD upstream (Atimespec vs Atim).
+  # Pinned to the fix on the Bindplane fork, built on the OTel release tag this collector uses (v0.166.0).
+  # https://github.com/observIQ/opentelemetry-collector-contrib/tree/dylanmyers/filestats-openbsd-dragonfly-v0.166.0
+  # Move this to the next release-tag branch on each OTel bump; remove once the upstream fix ships.
+  - github.com/open-telemetry/opentelemetry-collector-contrib/receiver/filestatsreceiver => github.com/observiq/opentelemetry-collector-contrib/receiver/filestatsreceiver v0.0.0-20261207204758-c0c53238c7f7
 
   # BSD host metrics come from the Bindplane gopsutil fork, which is maintained permanently.
   - github.com/shirou/gopsutil/v4 => github.com/observIQ/gopsutil/v4 v4.0.0-20261208132141-26923088dcf9
