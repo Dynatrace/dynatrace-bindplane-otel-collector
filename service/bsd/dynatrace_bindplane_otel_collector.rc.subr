@@ -29,9 +29,10 @@ NetBSD)
 	command_args="--config ${home}/config.yaml"
 	# rc.subr matches the process name against $command, but ps truncates the
 	# long binary name, so track the process by its pidfile alone.
-	start_cmd="${name}_start"
-	stop_cmd="${name}_stop"
-	status_cmd="${name}_status"
+	# The functions keep one name for every build; name differs per build.
+	start_cmd="dynatrace_bindplane_otel_collector_start"
+	stop_cmd="dynatrace_bindplane_otel_collector_stop"
+	status_cmd="dynatrace_bindplane_otel_collector_status"
 	;;
 *)
 	rcvar="${name}_enable"
@@ -41,8 +42,9 @@ NetBSD)
 	command="/usr/sbin/daemon"
 	command_args="-f -r -P ${pidfile} -u ${run_user} /usr/bin/env ${collector_env} ${binary} --config ${home}/config.yaml"
 	# The collector reads manager.yaml and logging.yaml from its working directory.
-	# rc.subr runs the command from / unless ${name}_chdir is set.
-	: ${dynatrace_bindplane_otel_collector_chdir:="${home}"}
+	# rc.subr runs the command from / unless ${name}_chdir is set. name differs per
+	# build, so the variable is named through eval.
+	eval ": \${${name}_chdir:=\"\${home}\"}"
 	;;
 esac
 
