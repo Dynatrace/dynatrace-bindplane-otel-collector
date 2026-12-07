@@ -264,6 +264,8 @@ agent:
 	fi
 	$(OCB) --config $(MANIFEST) --skip-compilation
 	cp $(AGENT_MAIN) $(BUILD_DIR)/main.go
+	# OpenBSD, NetBSD and DragonFly: let the hostmetrics process scraper run (see the file's comment).
+	case "$(GOOS)" in openbsd|netbsd|dragonfly) cp service/bsd/processscraper_platforms.go $(BUILD_DIR)/ ;; *) rm -f $(BUILD_DIR)/processscraper_platforms.go ;; esac
 	# Drop ocb's run/runInteractive helpers — our main.go owns startup.
 	rm -f $(BUILD_DIR)/main_others.go $(BUILD_DIR)/main_windows.go
 	cd $(BUILD_DIR) && go mod tidy
