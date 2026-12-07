@@ -27,7 +27,7 @@
 # Usage: OTEL_VERSION=v0.163.0 CONTRIB_VERSION=v0.163.0 PDATA_VERSION=v1.69.0 \
 #        CONTRIB_STABLE_VERSION=v1.2.0 DBDOT_CONTRIB_VERSION=v1.3.0 ./scripts/update-manifest.sh
 #
-# By default the full, slim, and AIX manifests are all bumped. Set MANIFEST to a
+# By default the full, slim, AIX and BSD manifests are all bumped. Set MANIFEST to a
 # single path to bump only that one.
 #
 # Each group is bumped from the version most of its lines currently have, so a
@@ -40,7 +40,11 @@ set -e
 
 MANIFESTS=${MANIFEST:-"manifests/dynatrace-bindplane-otel-collector/manifest.yaml \
 manifests/dynatrace-bindplane-otel-collector-slim/manifest.yaml \
-manifests/dynatrace-bindplane-otel-collector/manifest-aix.yaml"}
+manifests/dynatrace-bindplane-otel-collector/manifest-aix.yaml \
+manifests/dynatrace-bindplane-otel-collector/manifest-freebsd.yaml \
+manifests/dynatrace-bindplane-otel-collector/manifest-openbsd.yaml \
+manifests/dynatrace-bindplane-otel-collector/manifest-netbsd.yaml \
+manifests/dynatrace-bindplane-otel-collector/manifest-dragonfly.yaml"}
 
 # current_version MANIFEST PATH_PATTERN VERSION_PREFIX
 # Prints the most common version among gomod lines whose module path contains

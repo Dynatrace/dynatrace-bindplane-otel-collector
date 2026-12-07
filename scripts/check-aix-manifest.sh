@@ -14,7 +14,8 @@
 # limitations under the License.
 
 # Fails if the AIX manifest has a component that the main manifest doesn't have at the same version,
-# or doesn't replace gopsutil with the Bindplane fork.
+# or doesn't replace gopsutil with the Bindplane fork. `make check-bsd-manifest` runs it on each BSD
+# manifest too, since BSD host metrics also need the fork.
 # Compares module path and version in the component sections; replaces: and dist: are not components.
 set -eu
 
@@ -32,6 +33,7 @@ components "$MAIN" >"$tmp"
 extra=$(components "$AIX" | comm -23 - "$tmp")
 
 # Upstream gopsutil hangs AIX startup (cpu's init runs sar), so the AIX build must use the Bindplane fork.
+# The BSD builds need it for their host metrics.
 if ! grep -Eq '^[[:space:]]*- github.com/shirou/gopsutil/v4 => github.com/observIQ/gopsutil/v4 ' "$AIX"; then
 	echo "$AIX must replace github.com/shirou/gopsutil/v4 with github.com/observIQ/gopsutil/v4" >&2
 	exit 1
