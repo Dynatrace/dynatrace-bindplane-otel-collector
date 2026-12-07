@@ -44,9 +44,10 @@ done
 components() {
 	for f in "$@"; do
 		awk -v file="$f" '
+			{ sub(/\r$/, "") }
 			/^[a-z_]+:/ { s = $1 }
-			s ~ /^(extensions|exporters|processors|receivers|connectors|providers):$/ && ($1 == "gomod:" || ($1 == "-" && $2 == "gomod:")) {
-				line = $0; gsub(/"/, "", line); n = split(line, f, " ")
+			s ~ /^(extensions|exporters|processors|receivers|connectors|providers|converters):$/ && ($1 == "gomod:" || ($1 == "-" && $2 == "gomod:")) {
+				line = $0; gsub(/["\047]/, "", line); n = split(line, f, " ")
 				i = (f[1] == "-") ? 3 : 2
 				mod = f[i]; ver = f[i + 1]
 				if (ver == "" || ver ~ /^#/) { print "missing version: " file ": " mod > "/dev/stderr"; exit 2 }
