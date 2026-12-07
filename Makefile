@@ -359,9 +359,9 @@ verify-manifest-bsd:
 		GOOS=$$os GOARCH=amd64 $(MAKE) verify-manifest MANIFEST=$(BSD_MANIFEST_DIR)/manifest-$$os.yaml BUILD_DIR=$(BSD_BUILD_DIR_BASE)-$$os; \
 	done
 
-# Checks that every component in the BSD manifests is in the main manifest at the
+# Checks that every component in the BSD manifests of each build is in that build's main manifest at the
 # same version, and that they replace gopsutil with the Bindplane fork.
-BSD_MANIFEST_BUILDS := dynatrace-bindplane-otel-collector
+BSD_MANIFEST_BUILDS := dynatrace-bindplane-otel-collector dynatrace-bindplane-otel-collector-slim
 .PHONY: check-bsd-manifest
 check-bsd-manifest:
 	@set -e; for build in $(BSD_MANIFEST_BUILDS); do \

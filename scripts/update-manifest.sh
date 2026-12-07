@@ -44,7 +44,11 @@ manifests/dynatrace-bindplane-otel-collector/manifest-aix.yaml \
 manifests/dynatrace-bindplane-otel-collector/manifest-freebsd.yaml \
 manifests/dynatrace-bindplane-otel-collector/manifest-openbsd.yaml \
 manifests/dynatrace-bindplane-otel-collector/manifest-netbsd.yaml \
-manifests/dynatrace-bindplane-otel-collector/manifest-dragonfly.yaml"}
+manifests/dynatrace-bindplane-otel-collector/manifest-dragonfly.yaml \
+manifests/dynatrace-bindplane-otel-collector-slim/manifest-freebsd.yaml \
+manifests/dynatrace-bindplane-otel-collector-slim/manifest-openbsd.yaml \
+manifests/dynatrace-bindplane-otel-collector-slim/manifest-netbsd.yaml \
+manifests/dynatrace-bindplane-otel-collector-slim/manifest-dragonfly.yaml"}
 
 # current_version MANIFEST PATH_PATTERN VERSION_PREFIX
 # Prints the most common version among gomod lines whose module path contains
