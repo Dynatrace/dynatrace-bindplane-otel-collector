@@ -27,7 +27,7 @@ run_case() {
   for p in $(IFS=:; for d in $PATH; do printf '%s\n' "$d"/*; done); do
     [ -e "$p" ] && [ ! -e "$bin/${p##*/}" ] || continue   # first match on PATH wins, like the shell
     ln -s "$p" "$bin/${p##*/}"; done
-  rm -f "$bin/uname" "$bin/systemctl" "$bin/service" "$bin/mkssys"
+  rm -f "$bin/uname" "$bin/systemctl" "$bin/service" "$bin/mkssys" "$bin/rcctl"
   printf '#!/bin/sh\necho %s\n' "$os" > "$bin/uname"; chmod +x "$bin/uname"
   for t in $tools; do printf '#!/bin/sh\n' > "$bin/$t"; chmod +x "$bin/$t"; done
   got=$(PATH="$bin" "$bin/sh" -c ". '$WORK/lib.sh'; echo \"\$SVC_PRE\"" 2>/dev/null | tail -1)
@@ -39,5 +39,10 @@ run_case aix-with-systemctl    AIX   "systemctl service mkssys" mkssys
 run_case aix-plain             AIX   "mkssys"                   mkssys
 run_case linux-systemd         Linux "systemctl service"        systemctl
 run_case linux-sysv            Linux "service"                  service
+run_case freebsd               FreeBSD   "service"              service
+run_case netbsd                NetBSD    "service"              service
+run_case dragonfly             DragonFly "service"              service
+run_case openbsd               OpenBSD   "rcctl"                rcctl
+run_case openbsd-with-service  OpenBSD   "service rcctl"        rcctl
 rm -rf "$WORK"
 echo "pass=$pass fail=$fail"; [ $fail -eq 0 ]

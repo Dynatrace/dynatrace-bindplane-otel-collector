@@ -24,10 +24,24 @@ DOWNLOAD_BASE="https://dbdot.bindplane.com"
 # The build of DBDOT to install, set with --build. set_build sets the names that depend on it.
 build=full
 
+# is_bsd succeeds on the BSDs the script installs on, which install from a tar.gz and
+# run the collector from an rc.d script.
+is_bsd() {
+  case "$OS_TYPE" in
+    FreeBSD|OpenBSD|NetBSD|DragonFly) return 0 ;;
+  esac
+  return 1
+}
+
 # Determine the service manager for prereqs. AIX always uses SRC, even when a
-# systemctl or service command is also on PATH.
+# systemctl or service command is also on PATH. OpenBSD runs rc.d scripts with
+# rcctl, and the other BSDs with service.
 if [ "$OS_TYPE" = "AIX" ] && command -v mkssys > /dev/null 2>&1; then
   SVC_PRE=mkssys
+elif [ "$OS_TYPE" = "OpenBSD" ]; then
+  SVC_PRE=rcctl
+elif is_bsd; then
+  SVC_PRE=service
 elif command -v systemctl > /dev/null 2>&1; then
   SVC_PRE=systemctl
 elif command -v service > /dev/null 2>&1; then
@@ -37,12 +51,14 @@ fi
 # Script Constants
 TMP_DIR=${TMPDIR:-"/tmp"} # Allow this to be overriden by cannonical TMPDIR env var
 
-# Remove the user install_aix created if the install fails, so a re-run creates it again.
+# Remove the user install_aix or install_bsd created if the install fails, so a re-run creates it again.
 # force_exit calls this too: AIX's ksh88 skips EXIT traps when a function kills or set -e ends the shell,
 # and runs a function's own EXIT trap when the function returns, so the trap lives here.
 created_aix_user=false
+created_bsd_user=false
 remove_created_aix_user() {
   if [ "$created_aix_user" = true ]; then rmuser -p "$COLLECTOR_USER" > /dev/null 2>&1; fi
+  if [ "$created_bsd_user" = true ]; then bsd_remove_user > /dev/null 2>&1; fi
 }
 trap remove_created_aix_user EXIT
 PREREQS="curl printf $SVC_PRE sed uname cut runuser"
@@ -59,6 +75,9 @@ if [ "$OS_TYPE" = "AIX" ]; then
   AIX_ENV_FILE="/etc/dynatrace-bindplane-otel-collector.env"
   # stopsrc returns before the subsystem stops, and AIX can be slow to stop it
   AIX_SRC_WAIT_SECONDS=120
+elif is_bsd; then
+  # The BSDs install from a tar.gz too. Base has no curl, so it must be installed (pkg).
+  PREREQS="curl printf $SVC_PRE sed uname cut tr tar awk chroot"
 fi
 SCRIPT_NAME="$0"
 INDENT_WIDTH='  '
@@ -325,6 +344,9 @@ usage()
   if [ "$OS_TYPE" = "AIX" ]; then
     _usage_package_format='{PACKAGE_NAME}-v{version}-aix-ppc64.tar.gz'
     _usage_package_example='dynatrace-bindplane-otel-collector-v1.2.12-aix-ppc64.tar.gz'
+  elif is_bsd; then
+    _usage_package_format="{PACKAGE_NAME}-v{version}-$(bsd_os_slug)-{os_arch}.tar.gz"
+    _usage_package_example="dynatrace-bindplane-otel-collector-v1.2.12-$(bsd_os_slug)-amd64.tar.gz"
   else
     _usage_package_format='{PACKAGE_NAME}_v{version}_linux_{os_arch}.{package_type}'
     _usage_package_example='dynatrace-bindplane-otel-collector_v1.2.12_linux_amd64.deb'
@@ -407,6 +429,10 @@ set_build()
     error_exit "$LINENO" "Only the full build is available on AIX"
   fi
 
+  # The BSD rc.d script and service name. The future BSD updater must use the same names.
+  BSD_SERVICE=$(command printf '%s' "$PACKAGE_NAME" | tr '-' '_')
+  BSD_RC_SCRIPT="/etc/rc.d/$BSD_SERVICE"
+
   # The systemd unit and the User= drop-in the package writes. The unit runs the
   # collector as DBDOT_USER, and root installs add the drop-in. Releases that ran
   # the collector as root by default wrote User=root in the unit, and the drop-in
@@ -415,11 +441,20 @@ set_build()
   SYSTEMD_UNIT_PATH="/usr/lib/systemd/system/${PACKAGE_NAME}.service"
   SYSTEMD_USER_DROPIN_PATH="/etc/systemd/system/${PACKAGE_NAME}.service.d/10-package-customizations-username.conf"
 
+  # The file of optional package overrides, in each OS's native place for service settings.
+  # FreeBSD, NetBSD and DragonFly read it from rc.conf.d, which load_rc_config also reads for
+  # the service. OpenBSD has no rc.conf.d, so it gets its own file in /etc.
+  case "$OS_TYPE" in
+    FreeBSD|NetBSD|DragonFly) SETTINGS_FILE="/etc/rc.conf.d/$BSD_SERVICE" ;;
+    OpenBSD) SETTINGS_FILE="/etc/$PACKAGE_NAME.conf" ;;
+    *) SETTINGS_FILE="/etc/default/$PACKAGE_NAME" ;;
+  esac
+
   # Reads optional package overrides. Users should deploy the override
   # file before installing DBDOT for the first time. The override should
   # not be modified unless uninstalling and re-installing.
   # shellcheck source=/dev/null
-  if [ -f "/etc/default/$PACKAGE_NAME" ]; then . "/etc/default/$PACKAGE_NAME"; fi
+  if [ -f "$SETTINGS_FILE" ]; then . "$SETTINGS_FILE"; fi
   # shellcheck source=/dev/null
   if [ -f "/etc/sysconfig/$PACKAGE_NAME" ]; then . "/etc/sysconfig/$PACKAGE_NAME"; fi
 
@@ -448,6 +483,7 @@ setup_installation()
 
     # Installation variables
     set_os_arch
+    check_build_arch
     set_package_type
 
     # if offline_installation is false then download the package
@@ -475,6 +511,12 @@ set_file_names() {
       package_file_name="${PACKAGE_NAME}-aix-ppc64.tar.gz"
     else
       package_file_name="${PACKAGE_NAME}-v${version}-aix-ppc64.tar.gz"
+    fi
+  elif is_bsd; then
+    if [ -z "$version" ] ; then
+      package_file_name="${PACKAGE_NAME}-$(bsd_os_slug)-${os_arch}.tar.gz"
+    else
+      package_file_name="${PACKAGE_NAME}-v${version}-$(bsd_os_slug)-${os_arch}.tar.gz"
     fi
   elif [ -z "$version" ] ; then
     package_file_name="${PACKAGE_NAME}_linux_${arch}.${package_type}"
@@ -515,10 +557,25 @@ set_proxy()
 }
 
 
+# check_build_arch stops an install of a build that can't run on this OS and arch.
+# OpenBSD/arm and NetBSD/evbarm fix MAXTSIZ at 128 MB, and the full collector's text
+# segment is larger, so the kernel refuses to run it. Only the slim build is released there.
+check_build_arch()
+{
+  case "$OS_TYPE" in
+    OpenBSD|NetBSD)
+      if [ "$os_arch" = "arm" ] && [ "$build" = "full" ]; then
+        error_exit "$LINENO" "Only the slim build is available on $OS_TYPE armv7. Install it with --build slim"
+      fi
+      ;;
+  esac
+}
+
 set_os_arch()
 {
-  # AIX's uname -m is a machine ID, so ask for the processor type there
-  if [ "$OS_TYPE" = "AIX" ]; then
+  # AIX's uname -m is a machine ID, so ask for the processor type there. On the BSDs,
+  # uname -m names the board on arm (evbarm, armv7) and uname -p names the CPU.
+  if [ "$OS_TYPE" = "AIX" ] || is_bsd; then
     os_arch=$(uname -p)
   else
     os_arch=$(uname -m)
@@ -530,6 +587,17 @@ set_os_arch()
       ;;
     x86_64)
       os_arch="amd64"
+      ;;
+    # FreeBSD and OpenBSD name x86_64 amd64
+    amd64)
+      if is_bsd; then os_arch="amd64"; else error_exit "$LINENO" "Unsupported os arch: $os_arch"; fi
+      ;;
+    # NetBSD names 32-bit arm by its ABI, FreeBSD and OpenBSD as armv7
+    earmv7hf|earmv7|earmv6hf|armv7|armv6)
+      if is_bsd; then os_arch="arm"; else error_exit "$LINENO" "Unsupported os arch: $os_arch"; fi
+      ;;
+    riscv64)
+      if [ "$OS_TYPE" = "OpenBSD" ]; then os_arch="riscv64"; else error_exit "$LINENO" "Unsupported os arch: $os_arch"; fi
       ;;
     # experimental PowerPC arch support for collector
     ppc64)
@@ -572,6 +640,12 @@ detect_distro_package_type()
   # AIX installs from a tar.gz and runs under SRC
   if [ "$OS_TYPE" = "AIX" ]; then
     echo "mkssys"
+    return 0
+  fi
+
+  # The BSDs install from a tar.gz and run an rc.d script
+  if is_bsd; then
+    echo "bsd"
     return 0
   fi
 
@@ -642,8 +716,8 @@ detect_distro_package_type()
 set_package_type()
 {
   # if package_path is set get the file extension otherwise look at what's available on the system.
-  # AIX always installs a tar.gz.
-  if [ -n "$package_path" ] && [ "$OS_TYPE" != "AIX" ]; then
+  # AIX and the BSDs always install a tar.gz.
+  if [ -n "$package_path" ] && [ "$OS_TYPE" != "AIX" ] && ! is_bsd; then
     case "$package_path" in
       *.deb)
         package_type="deb"
@@ -673,6 +747,8 @@ set_download_urls()
 
     if [ "$OS_TYPE" = "AIX" ]; then
       collector_download_url="$base_url/v$version/${PACKAGE_NAME}-v${version}-aix-ppc64.tar.gz"
+    elif is_bsd; then
+      collector_download_url="$base_url/v$version/${PACKAGE_NAME}-v${version}-$(bsd_os_slug)-${os_arch}.tar.gz"
     else
       collector_download_url="$base_url/v$version/${PACKAGE_NAME}_v${version}_linux_${os_arch}.${package_type}"
     fi
@@ -778,6 +854,9 @@ root_check()
   if [ "${system_user_name}" != 'root' ]
   then
     failed
+    if is_bsd; then
+      error_exit "$LINENO" "Script needs to be run as root, or with sudo or doas"
+    fi
     error_exit "$LINENO" "Script needs to be run as root or with sudo"
   fi
 }
@@ -828,7 +907,7 @@ os_check()
   info "Checking that the operating system is supported..."
   os_type=$(uname -s)
   case "$os_type" in
-    Linux|AIX)
+    Linux|AIX|FreeBSD|OpenBSD|NetBSD|DragonFly)
       succeeded
       ;;
     *)
@@ -850,6 +929,12 @@ os_arch_check()
       failed
       error_exit "$LINENO" "Only 64-bit AIX on powerpc is supported. 'uname -p': $(uname -p), 'bootinfo -y': $(bootinfo -y)"
     fi
+    return
+  fi
+  if is_bsd; then
+    # set_os_arch fails on an architecture with no BSD build
+    (set_os_arch) > /dev/null 2>&1 || { failed; error_exit "$LINENO" "The operating system architecture $(fg_yellow "$(uname -p)") is not supported by this script."; }
+    succeeded
     return
   fi
   arch=$(uname -m)
@@ -1017,6 +1102,19 @@ package_type_check()
       error_exit "$LINENO" "Could not detect a supported package manager (deb or rpm) on this system"
   fi
 
+  if is_bsd; then
+    info "Checking for required BSD commands..."
+    _bsd_missing=""
+    for _cmd in $(bsd_required_commands); do
+      [ -x "$_cmd" ] || _bsd_missing="${_bsd_missing:+$_bsd_missing, }$_cmd"
+    done
+    if [ -n "$_bsd_missing" ]; then
+      failed
+      error_exit "$LINENO" "Could not find required BSD commands on the system: $_bsd_missing"
+    fi
+    succeeded
+  fi
+
   if [ "$OS_TYPE" = "AIX" ]; then
     info "Checking for required AIX commands..."
     if command -v mkssys > /dev/null 2>&1 \
@@ -1144,8 +1242,8 @@ install_package()
 
     http_download "$gpg_tar_download_url" "$gpg_tar_out_file_path" || error_exit "$LINENO" "Failed to download GPG tar file"
 
-    # AIX packages are verified against a detached signature published beside the package
-    if [ "$package_type" = "mkssys" ] && [ "$skip_gpg_check" != "true" ]; then
+    # AIX and BSD packages are verified against a detached signature published beside the package
+    if { [ "$package_type" = "mkssys" ] || [ "$package_type" = "bsd" ]; } && [ "$skip_gpg_check" != "true" ]; then
       info "Downloading package signature from ${collector_download_url}.gpg.sig..."
       http_download "${collector_download_url}.gpg.sig" "${package_out_file_path}.gpg.sig" || error_exit "$LINENO" "Failed to download package signature"
     fi
@@ -1226,6 +1324,8 @@ install_package()
       systemctl enable --now "$PACKAGE_NAME" > /dev/null 2>&1 || error_exit "$LINENO" "Failed to enable service"
       succeeded
     fi
+  elif is_bsd; then
+    bsd_start_service
   elif [ "$SVC_PRE" = "mkssys" ]; then
     case "$(lssrc -s "$AIX_SRC_SUBSYSTEM" 2>/dev/null)" in
       *active*)
@@ -1317,7 +1417,7 @@ verify_package() {
   else
     case "$package_type" in
       deb) verify_package_deb || _verify_rc=$? ;;
-      mkssys) verify_package_aix || _verify_rc=$? ;;
+      mkssys|bsd) verify_package_aix || _verify_rc=$? ;;
       rpm) verify_package_rpm || _verify_rc=$? ;;
       *)
         error "Unrecognized package type"
@@ -1350,6 +1450,14 @@ verification_missing_tools() {
     # AIX verifies with base Perl and openssl when gpg is not installed
     _tools="perl tar gunzip awk sed grep tr cut"
     command -v gpg > /dev/null 2>&1 || command -v openssl > /dev/null 2>&1 || _missing="gpg or openssl"
+  fi
+  if [ "$package_type" = "bsd" ]; then
+    # The BSDs verify the tar.gz the way AIX does: with gpg, or else with Perl and openssl
+    _tools="tar gzip awk sed grep tr cut"
+    if ! command -v gpg > /dev/null 2>&1; then
+      _tools="$_tools perl"
+      command -v openssl > /dev/null 2>&1 || _missing="gpg, or perl and openssl"
+    fi
   fi
   for _tool in $_tools; do
     command -v "$_tool" > /dev/null 2>&1 || _missing="${_missing:+$_missing, }$_tool"
@@ -1936,7 +2044,7 @@ for (["key.pem", "-----BEGIN PUBLIC KEY-----\n$pem-----END PUBLIC KEY-----\n"], 
 print "$hash{$s->{ha}}\n";
 '
 
-# verify_package_aix checks the package against its detached signature and the bundled
+# verify_package_aix checks the AIX or BSD package against its detached signature and the bundled
 # DBDOT public key. It uses gpg when installed, and otherwise base Perl plus openssl, so
 # hosts without the AIX Toolbox still verify. Both paths reject revoked keys and
 # signatures made after the signing key expired; gpg --verify alone exits 0 for those.
@@ -2171,6 +2279,9 @@ unpack_package()
     mkssys)
       install_aix
       ;;
+    bsd)
+      install_bsd
+      ;;
     rpm)
       rpm -U "$package_out_file_path" > /dev/null || error_exit "$LINENO" "Failed to unpack package"
       ;;
@@ -2204,6 +2315,18 @@ create_manager_yml()
       return 0
     fi
 
+    # A BSD root install has no other user that can plant a link, so root writes the file.
+    if is_bsd && [ "$DBDOT_UNPRIVILEGED" != "true" ]; then
+      (
+        umask 077
+        command printf 'endpoint: "%s"\n' "$OPAMP_ENDPOINT" > "$manager_yml_path"
+        [ -n "$OPAMP_LABELS" ] && command printf 'labels: "%s"\n' "$OPAMP_LABELS" >> "$manager_yml_path"
+        [ -n "$OPAMP_SECRET_KEY" ] && command printf 'secret_key: "%s"\n' "$OPAMP_SECRET_KEY" >> "$manager_yml_path"
+        true
+      )
+      return 0
+    fi
+
     # The collector user owns the install directory and can replace
     # manager.yaml with a symbolic link, which root would follow. So the file
     # is written as that user, and a link only reaches files the user could
@@ -2215,7 +2338,7 @@ create_manager_yml()
       command printf 'endpoint: "%s"\n' "$OPAMP_ENDPOINT"
       [ -n "$OPAMP_LABELS" ] && command printf 'labels: "%s"\n' "$OPAMP_LABELS"
       [ -n "$OPAMP_SECRET_KEY" ] && command printf 'secret_key: "%s"\n' "$OPAMP_SECRET_KEY"
-    } | runuser -u "$COLLECTOR_USER" -g "$COLLECTOR_GROUP" -- sh -c 'umask 027 && cat > "$1"' sh "$manager_yml_path"
+    } | run_as_collector sh -c 'umask 027 && cat > "$1"' sh "$manager_yml_path"
   fi
 }
 
@@ -2240,6 +2363,17 @@ display_results()
       info "Start Command:      $(fg_cyan "sudo systemctl start $PACKAGE_NAME")$(reset)"
       info "Stop Command:       $(fg_cyan "sudo systemctl stop $PACKAGE_NAME")$(reset)"
       info "Status Command:     $(fg_cyan "sudo systemctl status $PACKAGE_NAME")$(reset)"
+    elif is_bsd; then
+      _priv="${PRIV_HINT:-sudo}"
+      if [ "$SVC_PRE" = "rcctl" ]; then
+        info "Start Command:      $(fg_cyan "$_priv rcctl start $BSD_SERVICE")$(reset)"
+        info "Stop Command:       $(fg_cyan "$_priv rcctl stop $BSD_SERVICE")$(reset)"
+        info "Status Command:     $(fg_cyan "$_priv rcctl check $BSD_SERVICE")$(reset)"
+      else
+        info "Start Command:      $(fg_cyan "$_priv service $BSD_SERVICE start")$(reset)"
+        info "Stop Command:       $(fg_cyan "$_priv service $BSD_SERVICE stop")$(reset)"
+        info "Status Command:     $(fg_cyan "$_priv service $BSD_SERVICE status")$(reset)"
+      fi
     elif [ "$SVC_PRE" = "mkssys" ]; then
       info "Start Command:      $(fg_cyan "sudo startsrc -g $AIX_SRC_GROUP -e \"\$(cat $AIX_ENV_FILE)\"")$(reset)"
       info "Stop Command:       $(fg_cyan "sudo stopsrc -g $AIX_SRC_GROUP")$(reset)"
@@ -2249,8 +2383,10 @@ display_results()
       info "Stop Command:       $(fg_cyan "sudo service $PACKAGE_NAME stop")$(reset)"
       info "Status Command:     $(fg_cyan "sudo service $PACKAGE_NAME status")$(reset)"
     fi
-    info "Logs Command:       $(fg_cyan "sudo tail $(tail_follow_flag) ${DBDOT_CONFIG_HOME}/log/collector.log")$(reset)"
-    info "Uninstall Command:  $(fg_cyan "sudo sh -c \"\$(curl -fsSlL ${DOWNLOAD_BASE}/v${version}/install_unix.sh)\" install_unix.sh -r --build ${build}")$(reset)"
+    _priv=sudo
+    if is_bsd; then _priv="${PRIV_HINT:-sudo}"; fi
+    info "Logs Command:       $(fg_cyan "$_priv tail $(tail_follow_flag) ${DBDOT_CONFIG_HOME}/log/collector.log")$(reset)"
+    info "Uninstall Command:  $(fg_cyan "$_priv sh -c \"\$(curl -fsSlL ${DOWNLOAD_BASE}/v${version}/install_unix.sh)\" install_unix.sh -r --build ${build}")$(reset)"
     decrease_indent
 
     banner 'Support'
@@ -2278,6 +2414,9 @@ uninstall_package()
       aix_remove_install
       # Also remove the backups install_aix_env_file keeps
       rm -f "$AIX_ENV_FILE" "$AIX_ENV_FILE".*.bak
+      ;;
+    bsd)
+      bsd_remove_install
       ;;
     rpm)
       rpm -e "$PACKAGE_NAME" > /dev/null 2>&1
@@ -2309,6 +2448,8 @@ uninstall()
     info "Disabling service..."
     systemctl disable "$PACKAGE_NAME" > /dev/null 2>&1 || error_exit "$LINENO" "Failed to disable service"
     succeeded
+  elif is_bsd; then
+    bsd_uninstall_service
   elif [ "$SVC_PRE" = "mkssys" ]; then
     info "Stopping service..."
     stopsrc -g "$AIX_SRC_GROUP" > /dev/null 2>&1 || true
@@ -2351,6 +2492,375 @@ uninstall()
   decrease_indent
 
   banner "$(fg_green Uninstallation Complete!)"
+}
+
+# run_as_collector runs a command as the collector user and group. Linux uses runuser.
+# The BSDs have no runuser, so chroot to / with -u and -g, which drops to the user
+# and execs the command directly, with no shell of the user's in between.
+run_as_collector()
+{
+  if is_bsd; then
+    /usr/sbin/chroot -u "$COLLECTOR_USER" -g "$COLLECTOR_GROUP" / "$@"
+  else
+    runuser -u "$COLLECTOR_USER" -g "$COLLECTOR_GROUP" -- "$@"
+  fi
+}
+
+# bsd_os_slug prints the OS name the BSD archives are named with.
+bsd_os_slug()
+{
+  case "$OS_TYPE" in
+    FreeBSD) command printf 'freebsd' ;;
+    OpenBSD) command printf 'openbsd' ;;
+    NetBSD) command printf 'netbsd' ;;
+    DragonFly) command printf 'dragonfly' ;;
+  esac
+}
+
+# bsd_required_commands prints the absolute paths of the base commands the BSD install
+# and the rc.d scripts run.
+bsd_required_commands()
+{
+  case "$OS_TYPE" in
+    OpenBSD) command printf '%s\n' /usr/sbin/chroot /usr/sbin/rcctl /usr/sbin/useradd /usr/sbin/groupadd /usr/sbin/userdel ;;
+    NetBSD) command printf '%s\n' /usr/sbin/chroot /usr/sbin/service /usr/sbin/useradd /usr/sbin/groupadd /usr/sbin/userdel ;;
+    *) command printf '%s\n' /usr/sbin/chroot /usr/sbin/service /usr/sbin/pw /usr/sbin/daemon ;;
+  esac
+}
+
+# bsd_service <start|stop|restart|status> runs the action on the collector's rc.d script:
+# rcctl on OpenBSD, where status is check, and service on the other BSDs.
+bsd_service()
+{
+  if [ "$OS_TYPE" = "OpenBSD" ]; then
+    _action=$1
+    [ "$_action" = "status" ] && _action=check
+    rcctl "$_action" "$BSD_SERVICE"
+  else
+    service "$BSD_SERVICE" "$1"
+  fi
+}
+
+# bsd_rc_conf_var prints the rc.conf variable that enables the service on FreeBSD,
+# DragonFly and NetBSD.
+bsd_rc_conf_var()
+{
+  if [ "$OS_TYPE" = "NetBSD" ]; then
+    command printf '%s' "$BSD_SERVICE"
+  else
+    command printf '%s' "${BSD_SERVICE}_enable"
+  fi
+}
+
+# bsd_set_rc_conf <YES|""> sets the service's enable variable in /etc/rc.conf, or removes
+# it when given nothing. It rewrites the file in place, keeping its owner and mode.
+bsd_set_rc_conf()
+{
+  _var=$(bsd_rc_conf_var)
+  _rc_conf=${BSD_RC_CONF:-/etc/rc.conf}
+  _rc_tmp=$(mktemp "$TMP_DIR/dbdot-rcconf.XXXXXX") || return 1
+  if [ -f "$_rc_conf" ]; then
+    grep -v "^${_var}=" "$_rc_conf" > "$_rc_tmp" || true
+  fi
+  if [ -n "$1" ]; then
+    command printf '%s="%s"\n' "$_var" "$1" >> "$_rc_tmp"
+  fi
+  if [ -f "$_rc_conf" ] && cmp -s "$_rc_tmp" "$_rc_conf"; then
+    rm -f "$_rc_tmp"
+    return 0
+  fi
+  cat "$_rc_tmp" > "$_rc_conf" || { rm -f "$_rc_tmp"; return 1; }
+  rm -f "$_rc_tmp"
+}
+
+# bsd_enable_service enables the collector's rc.d script at boot.
+bsd_enable_service()
+{
+  if [ "$OS_TYPE" = "OpenBSD" ]; then
+    rcctl enable "$BSD_SERVICE" > /dev/null
+  else
+    bsd_set_rc_conf YES
+  fi
+}
+
+# bsd_start_service enables the service, then restarts it when it runs, as after an
+# upgrade, or starts it.
+bsd_start_service()
+{
+  bsd_enable_service || error_exit "$LINENO" "Failed to enable service"
+  if bsd_service status > /dev/null 2>&1; then
+    info "Restarting service..."
+    bsd_service restart > /dev/null 2>&1 || error_exit "$LINENO" "Failed to restart service"
+  else
+    info "Enabling and starting service..."
+    bsd_service start > /dev/null 2>&1 || error_exit "$LINENO" "Failed to start service"
+  fi
+  succeeded
+}
+
+# bsd_uninstall_service stops and disables the service and removes its rc.d script.
+bsd_uninstall_service()
+{
+  info "Stopping service..."
+  if [ -f "$BSD_RC_SCRIPT" ] && bsd_service status > /dev/null 2>&1; then
+    bsd_service stop > /dev/null 2>&1 || error_exit "$LINENO" "Failed to stop service"
+  fi
+  succeeded
+
+  info "Disabling service..."
+  if [ "$OS_TYPE" = "OpenBSD" ]; then
+    if [ -f "$BSD_RC_SCRIPT" ]; then rcctl disable "$BSD_SERVICE" > /dev/null 2>&1 || true; fi
+  else
+    bsd_set_rc_conf "" || error_exit "$LINENO" "Failed to update /etc/rc.conf"
+  fi
+  rm -f "$BSD_RC_SCRIPT"
+  succeeded
+}
+
+# bsd_check_user_name refuses a runtime user or group name that isn't a plain name, as
+# check_user_name in the Linux package does.
+bsd_check_user_name()
+{
+  for _n in "$RUN_USER" "$RUN_GROUP"; do
+    case "$_n" in
+      ""|-*|*[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-]*)
+        error_exit "$LINENO" "DBDOT_USER and DBDOT_GROUP must be plain names, not \"$_n\""
+        ;;
+    esac
+  done
+}
+
+# bsd_settings_note explains where the BSD install reads its settings, the SETTINGS_FILE
+# that set_build sources. The BSDs don't ship the file, and FreeBSD may not ship rc.conf.d.
+# sudo and doas drop the caller's environment, so the file is the reliable place for them.
+bsd_settings_note()
+{
+  case "$SETTINGS_FILE" in
+    /etc/rc.conf.d/*) command printf 'The installer reads its settings from %s. Create the file, and /etc/rc.conf.d, if they are missing.' "$SETTINGS_FILE" ;;
+    *) command printf 'The installer reads its settings from %s. Create the file if it is missing.' "$SETTINGS_FILE" ;;
+  esac
+}
+
+# bsd_resolve_runtime sets DBDOT_UNPRIVILEGED, RUN_USER and RUN_GROUP, as the Linux
+# package does: a new install runs as DBDOT_USER unless DBDOT_UNPRIVILEGED is false, and an
+# existing install keeps the user its rc.d script runs as. An rc.d script without a
+# run_user line ran the collector as root. Changing the user of an existing install is
+# refused, since files the old user owns would stay behind.
+bsd_resolve_runtime()
+{
+  installed_user=""
+  if [ -f "$BSD_RC_SCRIPT" ]; then
+    installed_user=$(sed -n 's/^run_user="\(.*\)"$/\1/p' "$BSD_RC_SCRIPT" | tail -n 1)
+    [ -n "$installed_user" ] || installed_user=root
+  fi
+  case "${DBDOT_UNPRIVILEGED:-}" in
+    true|false) ;;
+    "")
+      if [ "$installed_user" = "root" ]; then DBDOT_UNPRIVILEGED=false; else DBDOT_UNPRIVILEGED=true; fi
+      ;;
+    *)
+      # Released Linux versions ran the collector as root for any value but true
+      DBDOT_UNPRIVILEGED=false
+      ;;
+  esac
+  if [ "$DBDOT_UNPRIVILEGED" = "true" ] && [ "$DBDOT_USER" != "root" ]; then
+    RUN_USER=$DBDOT_USER
+    RUN_GROUP=$DBDOT_GROUP
+  else
+    DBDOT_UNPRIVILEGED=false
+    RUN_USER=root
+    RUN_GROUP=wheel
+  fi
+  bsd_check_user_name
+  if [ -n "$installed_user" ] && [ "$installed_user" != "$RUN_USER" ]; then
+    error "The collector service runs as \"$installed_user\", set by $BSD_RC_SCRIPT."
+    error "Changing DBDOT_UNPRIVILEGED or DBDOT_USER on an existing install is not supported. To change them, uninstall the collector, remove $DBDOT_CONFIG_HOME, and install it again."
+    if [ "$installed_user" = "root" ]; then
+      error "To keep the existing install, set DBDOT_UNPRIVILEGED=false in $SETTINGS_FILE."
+    else
+      error "To keep the existing install, set DBDOT_UNPRIVILEGED=true and DBDOT_USER=$installed_user in $SETTINGS_FILE."
+    fi
+    error "$(bsd_settings_note)"
+    error_exit "$LINENO" "Refusing to change the runtime user of an existing install"
+  fi
+}
+
+# bsd_group_exists succeeds when the group exists.
+bsd_group_exists()
+{
+  grep -q "^$1:" "${BSD_GROUP_FILE:-/etc/group}"
+}
+
+# bsd_free_id prints the highest ID from 999 down to 500 that no user and no group has, for
+# the user and group useradd and groupadd create. OpenBSD and NetBSD useradd have no
+# system-account option.
+bsd_free_id()
+{
+  _used=" $(awk -F: '{ print $3 }' "${BSD_PASSWD_FILE:-/etc/passwd}" "${BSD_GROUP_FILE:-/etc/group}" | tr '\n' ' ') "
+  _id=999
+  while [ "$_id" -ge 500 ]; do
+    case "$_used" in
+      *" $_id "*) ;;
+      *) command printf '%s' "$_id"; return 0 ;;
+    esac
+    _id=$((_id - 1))
+  done
+  return 1
+}
+
+# bsd_create_user creates the runtime group and user when they don't exist: with pw on
+# FreeBSD and DragonFly, and with groupadd and useradd on OpenBSD and NetBSD. The user
+# can't log in, and its home is the install directory.
+bsd_create_user()
+{
+  case "$OS_TYPE" in
+    FreeBSD|DragonFly)
+      if ! bsd_group_exists "$RUN_GROUP"; then
+        pw groupadd "$RUN_GROUP" || error_exit "$LINENO" "Failed to create group '$RUN_GROUP'"
+      fi
+      if ! id "$RUN_USER" > /dev/null 2>&1; then
+        pw useradd "$RUN_USER" -g "$RUN_GROUP" -d "$DBDOT_CONFIG_HOME" -s /usr/sbin/nologin -c "DBDOT collector" -w no || error_exit "$LINENO" "Failed to create user '$RUN_USER'"
+        created_bsd_user=true
+      fi
+      ;;
+    *)
+      _bsd_id=$(bsd_free_id) || error_exit "$LINENO" "No free user and group ID from 500 to 999 for '$RUN_USER'"
+      if ! bsd_group_exists "$RUN_GROUP"; then
+        groupadd -g "$_bsd_id" "$RUN_GROUP" || error_exit "$LINENO" "Failed to create group '$RUN_GROUP'"
+      fi
+      if ! id "$RUN_USER" > /dev/null 2>&1; then
+        # OpenBSD rc.d runs daemons in the daemon login class
+        if [ "$OS_TYPE" = "OpenBSD" ]; then
+          useradd -u "$_bsd_id" -g "$RUN_GROUP" -L daemon -d "$DBDOT_CONFIG_HOME" -s /sbin/nologin -c "DBDOT collector" "$RUN_USER" || error_exit "$LINENO" "Failed to create user '$RUN_USER'"
+        else
+          useradd -u "$_bsd_id" -g "$RUN_GROUP" -d "$DBDOT_CONFIG_HOME" -s /sbin/nologin -c "DBDOT collector" "$RUN_USER" || error_exit "$LINENO" "Failed to create user '$RUN_USER'"
+        fi
+        created_bsd_user=true
+      fi
+      ;;
+  esac
+}
+
+# bsd_remove_user removes the user bsd_create_user created, when the install fails.
+bsd_remove_user()
+{
+  case "$OS_TYPE" in
+    FreeBSD|DragonFly) pw userdel "$COLLECTOR_USER" ;;
+    *) userdel "$COLLECTOR_USER" ;;
+  esac
+}
+
+# bsd_render_rc_script <template> <output> writes the packaged rc.d script with the
+# service name, install directory, binary and runtime user of this install. It fails,
+# writing nothing usable, when the template lacks a line it sets.
+bsd_render_rc_script()
+{
+  awk -v svc="$BSD_SERVICE" -v home="$DBDOT_CONFIG_HOME" -v bin="$PACKAGE_NAME" -v user="$RUN_USER" -v group="$RUN_GROUP" '
+    /^# PROVIDE: / { print "# PROVIDE: " svc; next }
+    /^name="/ { print "name=\"" svc "\""; n++; next }
+    /^home="/ { print "home=\"" home "\""; h++; next }
+    /^binary="\$\{home\}\// { print "binary=\"${home}/" bin "\""; b++; next }
+    /^daemon="\$\{home\}\// { print "daemon=\"${home}/" bin "\""; b++; next }
+    /^run_user="/ { print "run_user=\"" user "\""; u++; next }
+    /^run_group="/ { print "run_group=\"" group "\""; g++; next }
+    { print }
+    END { exit !(h == 1 && b == 1 && u == 1 && g == 1) }' "$1" > "$2" || { rm -f "$2"; return 1; }
+}
+
+# bsd_check_leftover_files refuses a new unprivileged install when the install directory
+# holds files the runtime user doesn't own, such as a root install left behind, as the
+# Linux package does.
+bsd_check_leftover_files()
+{
+  [ -d "$DBDOT_CONFIG_HOME" ] || return 0
+  _leftover=$(find "$DBDOT_CONFIG_HOME" -mindepth 1 ! -user "$RUN_USER" -print 2> /dev/null | head -n 1)
+  if [ -n "$_leftover" ]; then
+    error_exit "$LINENO" "$DBDOT_CONFIG_HOME holds files that $RUN_USER doesn't own, such as $_leftover, likely from an install that ran as root. Remove $DBDOT_CONFIG_HOME, or set DBDOT_UNPRIVILEGED=false in $SETTINGS_FILE, and install again. $(bsd_settings_note)"
+  fi
+}
+
+# install_bsd installs the BSD tar.gz into $DBDOT_CONFIG_HOME and its rc.d script. By default
+# the collector runs as DBDOT_USER, which owns the install directory, as on Linux. Root
+# then never writes in that directory, since the user could have replaced any entry with
+# a link: the user copies the files in from a stage root unpacked outside it.
+install_bsd()
+{
+  bsd_resolve_runtime
+  COLLECTOR_USER=$RUN_USER
+  COLLECTOR_GROUP=$RUN_GROUP
+  _new_install=true
+  [ -f "$BSD_RC_SCRIPT" ] && _new_install=false
+  if [ "$DBDOT_UNPRIVILEGED" = "true" ]; then
+    if [ "$_new_install" = true ]; then bsd_check_leftover_files; fi
+    if [ "$DBDOT_SKIP_RUNTIME_USER_CREATION" != "true" ]; then bsd_create_user; fi
+  fi
+
+  # Unpack as root, outside the install directory, where only root can change the files
+  _bsd_stage=$(mktemp -d "$TMP_DIR/dbdot-stage.XXXXXX") || error_exit "$LINENO" "Failed to create staging directory"
+  if ! tar -xzf "$package_out_file_path" -C "$_bsd_stage"; then
+    rm -rf "$_bsd_stage"
+    error_exit "$LINENO" "Failed to extract package"
+  fi
+  if [ ! -f "$_bsd_stage/$PACKAGE_NAME" ]; then
+    rm -rf "$_bsd_stage"
+    error_exit "$LINENO" "The package has no $PACKAGE_NAME binary"
+  fi
+  if [ "$OS_TYPE" = "OpenBSD" ]; then
+    _rc_template="$_bsd_stage/install/dynatrace_bindplane_otel_collector.openbsd"
+  else
+    _rc_template="$_bsd_stage/install/dynatrace_bindplane_otel_collector.rc.subr"
+  fi
+  # Rendered next to the live script, so the rename that installs it is atomic
+  _rc_rendered="$BSD_RC_SCRIPT.new"
+  rm -f "$_rc_rendered"
+  if ! bsd_render_rc_script "$_rc_template" "$_rc_rendered"; then
+    rm -rf "$_bsd_stage" "$_rc_rendered"
+    error_exit "$LINENO" "The package's rc.d script $(literal "${_rc_template##*/}") is missing or not in the expected format"
+  fi
+
+  # Keep the user's configs on an upgrade, as the deb and rpm packages do
+  for _cfg in config.yaml logging.yaml; do
+    [ -f "$DBDOT_CONFIG_HOME/$_cfg" ] && rm -f "$_bsd_stage/$_cfg"
+  done
+  # Replace the binary by renaming, since a running one can't be written to
+  mv "$_bsd_stage/$PACKAGE_NAME" "$_bsd_stage/$PACKAGE_NAME.new"
+  chmod 0755 "$_bsd_stage/$PACKAGE_NAME.new"
+  find "$_bsd_stage" -type f -path "$_bsd_stage/plugins/*" -exec chmod 0640 {} +
+  for _cfg in config.yaml logging.yaml; do
+    [ -f "$_bsd_stage/$_cfg" ] && chmod 0640 "$_bsd_stage/$_cfg"
+  done
+  mkdir -p "$_bsd_stage/storage" "$_bsd_stage/log"
+
+  mkdir -p "$DBDOT_CONFIG_HOME"
+  chown "$RUN_USER:$RUN_GROUP" "$DBDOT_CONFIG_HOME"
+  chmod 0755 "$DBDOT_CONFIG_HOME"
+  chmod 0755 "$_bsd_stage"
+  chown -R "$RUN_USER:$RUN_GROUP" "$_bsd_stage"
+  if ! run_as_collector /bin/sh -c 'cp -Rp "$1"/* "$2"/ && mv -f "$2/$3.new" "$2/$3"' sh "$_bsd_stage" "$DBDOT_CONFIG_HOME" "$PACKAGE_NAME"; then
+    rm -rf "$_bsd_stage" "$_rc_rendered"
+    error_exit "$LINENO" "Failed to copy the package into $DBDOT_CONFIG_HOME"
+  fi
+  rm -rf "$_bsd_stage"
+
+  # The rc.d script runs as root, so it was rendered from the root-owned stage, never the install directory
+  if ! { chown root:0 "$_rc_rendered" && chmod 0555 "$_rc_rendered" && mv -f "$_rc_rendered" "$BSD_RC_SCRIPT"; }; then
+    rm -f "$_rc_rendered"
+    error_exit "$LINENO" "Failed to install $BSD_RC_SCRIPT"
+  fi
+}
+
+# bsd_remove_install removes what the package installed and the collector wrote, by name,
+# never the install directory itself, as aix_remove_install does. It keeps config.yaml,
+# logging.yaml, manager.yaml and storage/.
+bsd_remove_install()
+{
+  for _f in package_statuses.json VERSION.txt LICENSE gpg-keys.tar.gz "$PACKAGE_NAME" "$PACKAGE_NAME.new"; do
+    rm -f "$DBDOT_CONFIG_HOME/$_f"
+  done
+  for _d in plugins log install; do
+    rm -rf "${DBDOT_CONFIG_HOME:?}/$_d"
+  done
+  rmdir "$DBDOT_CONFIG_HOME" 2>/dev/null || true
 }
 
 main()
@@ -2449,8 +2959,9 @@ main()
   setup_installation
   verification_check
   install_package
-  # The install succeeded, so keep any user install_aix created
+  # The install succeeded, so keep any user install_aix or install_bsd created
   created_aix_user=false
+  created_bsd_user=false
   display_results
 }
 

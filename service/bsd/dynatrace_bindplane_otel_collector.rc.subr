@@ -12,9 +12,13 @@
 
 . /etc/rc.subr
 
+# install_unix.sh sets these lines for the build, install directory and runtime user
+# it installs; the PROVIDE line above follows name.
 name="dynatrace_bindplane_otel_collector"
 home="/opt/dynatrace-bindplane-otel-collector"
 binary="${home}/dynatrace-bindplane-otel-collector"
+run_user="root"
+run_group="wheel"
 pidfile="/var/run/${name}.pid"
 collector_env="BINDPLANE_COLLECTOR_HOME=${home} BINDPLANE_COLLECTOR_STORAGE=${home}/storage"
 
@@ -32,9 +36,10 @@ NetBSD)
 *)
 	rcvar="${name}_enable"
 	# daemon(8) supervises the collector and restarts it when it exits.
+	# It runs the collector as run_user; daemon itself stays root to write the pidfile.
 	procname="/usr/sbin/daemon"
 	command="/usr/sbin/daemon"
-	command_args="-f -r -P ${pidfile} /usr/bin/env ${collector_env} ${binary} --config ${home}/config.yaml"
+	command_args="-f -r -P ${pidfile} -u ${run_user} /usr/bin/env ${collector_env} ${binary} --config ${home}/config.yaml"
 	# The collector reads manager.yaml and logging.yaml from its working directory.
 	# rc.subr runs the command from / unless ${name}_chdir is set.
 	: ${dynatrace_bindplane_otel_collector_chdir:="${home}"}
@@ -83,8 +88,16 @@ dynatrace_bindplane_otel_collector_start()
 	fi
 	echo "Starting ${name}."
 	cd "${home}" || return 1
-	/usr/bin/env ${collector_env} /usr/bin/nohup ${command} ${command_args} \
-	    >>"${home}/log/collector.out" 2>&1 &
+	if [ "${run_user}" = "root" ]; then
+		/usr/bin/env ${collector_env} /usr/bin/nohup ${command} ${command_args} \
+		    >>"${home}/log/collector.out" 2>&1 &
+	else
+		# run_user owns home, so it opens the output file itself: root would follow
+		# a link run_user put in its place. Each exec keeps the pid of the chroot.
+		/usr/sbin/chroot -u "${run_user}" -g "${run_group}" / /bin/sh -c \
+		    'cd "$1" && shift && exec /usr/bin/nohup /usr/bin/env "$@" >>log/collector.out 2>&1 </dev/null' \
+		    sh "${home}" ${collector_env} ${command} ${command_args} &
+	fi
 	echo $! > "${pidfile}"
 }
 
