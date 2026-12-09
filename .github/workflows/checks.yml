@@ -91,6 +91,7 @@ jobs:
               - 'manifests/**'
               - 'scripts/check-aix-manifest.sh'
               - 'scripts/check-version-consistency.sh'
+              - 'scripts/version-consistency-ignore.txt'
               - 'scripts/go-runtime-fingerprint.sh'
               - 'go-runtime-baseline.txt'
               - '**/go.mod'

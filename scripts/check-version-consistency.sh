@@ -32,11 +32,10 @@
 # Without arguments, every manifests/*/manifest*.yaml is checked.
 set -eu
 
-# Modules skipped by this check, one Go module path per line. Add a module here
-# only when its manifests must use different versions on purpose, with a
-# comment that says why.
-IGNORED_MODULES='
-'
+# Modules skipped by this check; see the file for the format.
+ignore_file="$(dirname "$0")/version-consistency-ignore.txt"
+[ -f "$ignore_file" ] || { echo "ignore list not found: $ignore_file"; exit 1; }
+IGNORED_MODULES=$(sed -e 's/#.*//' -e 's/[[:space:]]//g' -e '/^$/d' "$ignore_file")
 
 if [ "$#" -eq 0 ]; then
 	set -- manifests/*/manifest*.yaml

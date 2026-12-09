@@ -1,0 +1,4 @@
+# Modules skipped by scripts/check-version-consistency.sh, one Go module path
+# per line. Add a module here only when its manifests must use different
+# versions on purpose, with a comment above it that says why.
+# Blank lines and lines starting with # are ignored.
