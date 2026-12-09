@@ -1,7 +1,7 @@
 name: base-release
 
-# Reusable release pipeline shared by the per-build release workflows
-# (release-full.yml, release-slim.yml) and the release-test rehearsal. Callers
+# Reusable release pipeline shared by the release workflow (release.yml), which
+# calls it once per build for the same tag, and the release-test rehearsal. Callers
 # must pass `secrets: inherit` and grant the release job's permissions:
 # `contents: write` to publish the GitHub release, `id-token` for keyless
 # signing and `packages` for the container images, and for the attest job
@@ -11,6 +11,14 @@ name: base-release
 #
 # Everything is signed keyless with cosign: the workflow's OIDC token gets an
 # ephemeral certificate, there is no signing key to store.
+#
+# Every job can be re-run on its own ("Re-run failed jobs"): goreleaser replaces
+# release assets that already exist (release.replace_existing_artifacts) and
+# keeps the release notes (release.mode: keep-existing), the
+# artifact bundles are uploaded with --clobber, workflow artifacts are uploaded
+# with overwrite and kept for 7 days so a later re-run still finds the ones of
+# jobs that do not run again, and pushing images, signing and the GCS upload
+# overwrite what an earlier attempt left behind.
 on:
   workflow_call:
     inputs:
@@ -92,16 +100,14 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
     env:
-      # The release tag. Slim tags carry a "slim/" prefix (slim/vX.Y.Z-rc.N).
+      # The release tag, shared by both builds.
       TAG: ${{ inputs.version || github.ref_name }}
     steps:
-      # The tag without the "slim/" prefix, for file names. goreleaser strips the
-      # prefix from {{ .Version }} through monorepo.tag_prefix the same way.
       - name: Resolve version
         id: version
         run: |
-          echo "VERSION=${TAG#slim/}" >> "$GITHUB_ENV"
-          echo "version=${TAG#slim/}" >> "$GITHUB_OUTPUT"
+          echo "VERSION=$TAG" >> "$GITHUB_ENV"
+          echo "version=$TAG" >> "$GITHUB_OUTPUT"
       - name: Redirect temp directories
         run: |
           echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
@@ -253,11 +259,23 @@ jobs:
         if: ${{ !inputs.dry-run }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: attestation-subjects
+          name: attestation-subjects-${{ inputs.product }}
           path: |
             dist/${{ inputs.product }}-${{ env.VERSION }}-SHA256SUMS
             dist/digests.txt
-          retention-days: 1
+          retention-days: 7
+          overwrite: true
+      # The release workflow puts this changelog into the build's section of the
+      # release notes.
+      - name: Upload changelog
+        if: ${{ !inputs.dry-run }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: changelog-${{ inputs.product }}
+          path: dist/CHANGELOG.md
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
       # Create artifact bundles (one per OS) and upload to release
       - name: Create artifact archives
         run: ./scripts/ci/create-artifact-bundles.sh ${{ env.VERSION }} ${{ inputs.product }}
@@ -271,7 +289,7 @@ jobs:
           done
         shell: bash
       - name: Upload Latest Install Scripts
-        # Full build only: the scripts serve both builds, and a slim release must not overwrite the scripts of the last full release.
+        # Full build only: the scripts serve both builds, which are released together, so one upload is enough.
         if: ${{ inputs.gcs && !inputs.dry-run && inputs.product == 'dynatrace-bindplane-otel-collector' }}
         run: |
           gsutil cp ./scripts/install/install_unix.sh gs://dbdot-release/latest/install_unix.sh
@@ -279,13 +297,12 @@ jobs:
           gsutil cp ./scripts/install/install_windows.ps1 gs://dbdot-release/latest/install_windows.ps1
           gsutil cp ./release_deps/gpg-keys.tar.gz gs://dbdot-release/latest/gpg-keys.tar.gz
 
+      # --clobber replaces the bundles of an earlier attempt when the job is re-run.
       - name: Upload artifact bundles to release
         if: ${{ !inputs.dry-run }}
-        uses: AButler/upload-release-assets@34491005a5d7ec239a784e460807ce844fde7962 # v4.0.0
-        with:
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
-          files: "${{ inputs.product }}-${{ env.VERSION }}-artifacts*.tar.gz*"
-          release-tag: ${{ env.TAG }}
+        run: gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber ${{ inputs.product }}-${{ env.VERSION }}-artifacts*.tar.gz*
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       # A rehearsal has no release to read the bundles from, so the signature
       # verification of the verify-windows-release job reads them from here.
@@ -303,9 +320,10 @@ jobs:
         if: ${{ inputs.dry-run }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: artifact-bundles
+          name: artifact-bundles-${{ inputs.product }}
           path: ${{ inputs.product }}-${{ env.VERSION }}-artifacts*.tar.gz*
-          retention-days: 1
+          retention-days: 7
+          overwrite: true
 
       # TODO(dbdot): the installer testing repo does not exist yet. GITHUB_TOKEN
       # cannot dispatch to another repository; this needs a PAT or GitHub App
@@ -397,7 +415,8 @@ jobs:
           name: aix-dist
           path: dist/*.tar.gz*
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
+          overwrite: true
 
   # Attests the checksums and, for builds that push images, the image digests.
   # Kept apart from the release job so that only this job holds the attestation
@@ -415,7 +434,7 @@ jobs:
       - name: Download attestation subjects
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: attestation-subjects
+          name: attestation-subjects-${{ inputs.product }}
           path: subjects
       - name: Attest binary artifacts
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
@@ -427,12 +446,15 @@ jobs:
         with:
           subject-checksums: ./subjects/digests.txt
 
-  # Gate the prerelease on the executables actually being signed, not just the
-  # MSI. Releases publish as a prerelease first, so a failure here blocks
-  # promotion instead of arriving after customers have the artifacts.
+  # Gate the draft release on the executables actually being signed, not just the
+  # MSI. Releases are created as drafts, so a failure here blocks publishing
+  # instead of arriving after customers have the artifacts.
   verify-windows-release:
     if: ${{ inputs.build-msi }}
     needs: [release]
+    # Reading the assets of a draft release needs write access.
+    permissions:
+      contents: write
     runs-on: windows-2022
     env:
       VERSION: ${{ inputs.version || github.ref_name }}
@@ -457,7 +479,7 @@ jobs:
         if: ${{ inputs.dry-run }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: artifact-bundles
+          name: artifact-bundles-${{ inputs.product }}
           path: bundle
 
       - name: Unpack Windows Artifact Bundle
