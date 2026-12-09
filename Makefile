@@ -313,8 +313,8 @@ verify-manifest-aix:
 check-aix-manifest:
 	./scripts/check-aix-manifest.sh
 
-# Checks that each component module has the same version in every manifest
-# (full, slim, AIX).
+# Checks that each module family (contrib, core, bindplane-otel-contrib) and each
+# module has one version across all manifests (full, slim, AIX).
 .PHONY: check-version-consistency
 check-version-consistency:
 	./scripts/check-version-consistency.sh
