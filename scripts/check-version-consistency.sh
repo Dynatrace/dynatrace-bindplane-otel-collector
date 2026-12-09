@@ -32,6 +32,12 @@
 # Without arguments, every manifests/*/manifest*.yaml is checked.
 set -eu
 
+# Modules skipped by this check, one Go module path per line. Add a module here
+# only when its manifests must use different versions on purpose, with a
+# comment that says why.
+IGNORED_MODULES='
+'
+
 if [ "$#" -eq 0 ]; then
 	set -- manifests/*/manifest*.yaml
 fi
@@ -64,6 +70,10 @@ components "$@" > "$tmp"
 
 failed=0
 for mod in $(awk '{ print $1 }' "$tmp" | sort -u); do
+	if printf '%s\n' "$IGNORED_MODULES" | grep -qxF "$mod"; then
+		echo "Skipping ignored module: $mod"
+		continue
+	fi
 	versions=$(awk -v m="$mod" '$1 == m { print $2 }' "$tmp" | sort -u)
 	if [ "$(echo "$versions" | wc -l)" -gt 1 ]; then
 		failed=1

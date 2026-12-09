@@ -97,7 +97,7 @@ jobs:
               - '**/go.sum'
               - 'Makefile'
               - 'extension/opampconnectionextension/cmd/main/**'
-              - 'extension/opampconnectionextension/internal/collector/featuregates_*.go'
+              - 'extension/opampconnectionextension/internal/collector/featuregates*.go'
 
   setup-tools:
     if: ${{ needs.optimize_ci.outputs.skip != 'true' && github.actor != 'dependabot[bot]' }}
