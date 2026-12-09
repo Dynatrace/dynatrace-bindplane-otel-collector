@@ -1,0 +1,18 @@
+# Modules skipped by the family check in scripts/check-version-consistency.sh,
+# one Go module path per line. Add a module here only when it must stay on a
+# different version than the rest of its family, with a comment above it that
+# says why. Ignored modules must still use the same version in every manifest.
+# Blank lines and lines starting with # are ignored.
+
+# Kept at v0.156.0 for accurate AvailableComponents; the code comes from the
+# observIQ fork through replaces: (the receiver was removed in OTel v0.157.0).
+github.com/open-telemetry/opentelemetry-collector-contrib/receiver/jmxreceiver
+
+# Held at v0.165.0 together with the internal/metadataproviders replace.
+# Remove once the processor is unpinned.
+github.com/open-telemetry/opentelemetry-collector-contrib/processor/resourcedetectionprocessor
+
+# Held at v0.165.0 in the OTel v0.166.0 bump (#168). Remove once bumped.
+github.com/open-telemetry/opentelemetry-collector-contrib/receiver/awss3receiver
+github.com/open-telemetry/opentelemetry-collector-contrib/receiver/azuremonitorreceiver
+github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusremotewritereceiver
