@@ -75,6 +75,8 @@ For more information on configuring the agent, see the [OpenTelemetry docs](http
 
 A new install runs the `dynatrace-bindplane-otel-collector` service as the unprivileged `dbdot` user. An install that ran the collector as root, which every version up to v1.5.1 did by default, keeps running it as root when you upgrade it. The package prints a note when it does.
 
+The slim build, `dynatrace-bindplane-otel-collector-slim`, still runs the collector as root by default. This section doesn't apply to it.
+
 The service's unit file, `/usr/lib/systemd/system/dynatrace-bindplane-otel-collector.service`, runs the collector as `DBDOT_USER`, which is `dbdot` by default (see [Package configuration](#package-configuration)). An install that runs it as root also has a drop-in from the package, `/etc/systemd/system/dynatrace-bindplane-otel-collector.service.d/10-package-customizations-username.conf`, that sets `User=root`.
 
 Some OpenTelemetry components need more access than the `dbdot` user has, for example to read log files owned by other users, to read the systemd journal, to collect per process metrics, or to listen on a port below 1024. You can either:
