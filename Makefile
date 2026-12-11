@@ -271,8 +271,8 @@ agent:
 	fi
 	$(OCB) --config $(MANIFEST) --skip-compilation
 	cp $(AGENT_MAIN) $(BUILD_DIR)/main.go
-	# OpenBSD, NetBSD and DragonFly: let the hostmetrics process scraper run (see the file's comment).
-	case "$(GOOS)" in openbsd|netbsd|dragonfly) cp service/bsd/processscraper_platforms.go $(BUILD_DIR)/ ;; *) rm -f $(BUILD_DIR)/processscraper_platforms.go ;; esac
+	# TEMPORARY, TEST BUILD ONLY: the UNIX builds link the host metrics shim (see pkg/hostmetricsshim).
+	case "$(GOOS)" in freebsd|openbsd|netbsd|dragonfly|solaris|illumos|aix) cp service/hostmetricsshim/hostmetricsshim.go $(BUILD_DIR)/ ;; *) rm -f $(BUILD_DIR)/hostmetricsshim.go ;; esac
 	# Drop ocb's run/runInteractive helpers — our main.go owns startup.
 	rm -f $(BUILD_DIR)/main_others.go $(BUILD_DIR)/main_windows.go
 	cd $(BUILD_DIR) && go mod tidy

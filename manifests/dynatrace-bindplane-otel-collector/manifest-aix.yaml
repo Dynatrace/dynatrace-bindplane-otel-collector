@@ -115,6 +115,8 @@ replaces:
   # Internal Go modules — point ocb at the local checkouts.
   - github.com/dynatrace/dynatrace-bindplane-otel-collector/extension/opampconnectionextension => ../extension/opampconnectionextension
   - github.com/dynatrace/dynatrace-bindplane-otel-collector/pkg/report => ../pkg/report
+  # TEMPORARY, TEST BUILD ONLY: host metrics shim, linked in by `make agent` (see pkg/hostmetricsshim).
+  - github.com/dynatrace/dynatrace-bindplane-otel-collector/pkg/hostmetricsshim => ../pkg/hostmetricsshim
 
   # Pinning replaces preserved from the legacy top-level go.mod.
   # These are not local-dev replaces — they're version pins / fork redirects
