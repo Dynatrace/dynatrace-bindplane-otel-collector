@@ -105,7 +105,7 @@ jobs:
           path: /tmp/dynatrace-bindplane-otel-collector-journald.tar
 
   slim-smoke-test:
-    name: Test slim build
+    name: Smoke test slim build
     runs-on: ubuntu-26.04
     needs: [detect-changes]
     if: needs.detect-changes.outputs.skip != 'true'

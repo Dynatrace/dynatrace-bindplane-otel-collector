@@ -1,10 +1,3 @@
-# The self-monitoring (SFM) collector config of the Dynatrace Operator, see
-# https://github.com/Dynatrace/dynatrace-operator/blob/main/pkg/controllers/dynakube/selfmonitoring/testdata/configmap.yaml
-# Differences:
-# - the dynatrace exporter (dtedgeprocessingexporter) replaces otlp_http, sending BIRB to the
-#   endpoint in DT_BIRB_ENDPOINT, and the token is a platform token (scheme Bearer)
-# - a logs pipeline, which the Operator's SFM collector doesn't have
-# - internal metrics are off
 exporters:
     dynatrace:
         auth:
@@ -135,9 +128,6 @@ receivers:
             http:
                 endpoint: ${env:MY_POD_IP}:4318
 service:
-    telemetry:
-        metrics:
-            level: none
     extensions:
         - health_check
         - bearertokenauth
