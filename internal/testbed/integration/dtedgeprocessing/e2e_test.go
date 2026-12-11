@@ -93,6 +93,9 @@ type record struct {
 	// fields holds the string fields of the record payload, the value is in value.
 	fields map[string]string
 	value  float64
+	// otherFields holds the type of each payload field that is neither a string nor
+	// summary stats, so a failed value assertion shows how the value was encoded.
+	otherFields map[string]nobex.Type
 }
 
 // decodeBulk returns the records of all IRBs in a BIRB bulk.
@@ -158,7 +161,7 @@ func decodePayload(md birb.IngestRecordBatchMetadata, payload *nobex.NxRef) (rec
 	if payload.Type() != nobex.TypeObject {
 		return record{}, fmt.Errorf("payload is %v, not an object", payload.Type())
 	}
-	r := record{domain: md.RecordType, tenant: md.Tenant.UUID(), fields: map[string]string{}}
+	r := record{domain: md.RecordType, tenant: md.Tenant.UUID(), fields: map[string]string{}, otherFields: map[string]nobex.Type{}}
 	for it := payload.Object(); it.HasNext(); {
 		if err := it.Next(); err != nil {
 			return record{}, fmt.Errorf("read payload field: %w", err)
@@ -171,6 +174,7 @@ func decodePayload(md birb.IngestRecordBatchMetadata, payload *nobex.NxRef) (rec
 			_, _, sum, _ := v.SummaryStats()
 			r.value = sum
 		default:
+			r.otherFields[it.Key()] = v.Type()
 		}
 	}
 	return r, nil
@@ -307,16 +311,24 @@ func TestE2E_DynatraceExporter_OperatorSelfMonitoringConfig(t *testing.T) {
 		service string
 		pod     string
 		value   float64
+		sfm     bool
 	}{
-		{sfmMetric, birb.IngestDomainTypeMetricsSystemMetrics, "sfm-sender", "sfm-pod", 42},
-		{genericMetric, birb.IngestDomainTypeMetricsGeneric, "generic-sender", "generic-pod", 7},
+		{sfmMetric, birb.IngestDomainTypeMetricsSystemMetrics, "sfm-sender", "sfm-pod", 42, true},
+		{genericMetric, birb.IngestDomainTypeMetricsGeneric, "generic-sender", "generic-pod", 7, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			r := byName[tt.name]
 			assert.Equal(t, tt.domain, r.domain, "ingest domain")
 			assert.Equal(t, tenantUUID, r.tenant)
-			assert.InDelta(t, tt.value, r.value, 0)
+			assert.InDelta(t, tt.value, r.value, 0, "value (read from the summary stats field); other non-string fields: %v", r.otherFields)
+
+			// The exporter keeps the routing attribute as a dimension.
+			if tt.sfm {
+				assert.Equal(t, "bindplane", r.fields["dt.managed_by"], "dimension dt.managed_by")
+			} else {
+				assert.NotContains(t, r.fields, "dt.managed_by")
+			}
 
 			// Resource attributes become dimensions, after the Operator's transform processors.
 			for k, v := range map[string]string{
