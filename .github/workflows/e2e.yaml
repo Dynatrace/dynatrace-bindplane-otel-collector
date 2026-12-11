@@ -105,7 +105,7 @@ jobs:
           path: /tmp/dynatrace-bindplane-otel-collector-journald.tar
 
   slim-smoke-test:
-    name: Smoke test slim build
+    name: Test slim build
     runs-on: ubuntu-26.04
     needs: [detect-changes]
     if: needs.detect-changes.outputs.skip != 'true'
@@ -120,6 +120,7 @@ jobs:
           cache-dependency-path: |
             extension/opampconnectionextension/go.sum
             internal/testbed/integration/go.sum
+            internal/testbed/integration/dtedgeprocessing/go.sum
 
       - name: Grant access to private Dynatrace Go modules
         uses: ./.github/actions/private-go-modules
@@ -138,6 +139,15 @@ jobs:
           DBDOT_COLLECTOR_BIN: ${{ github.workspace }}/dist/collector-slim_linux_amd64
         run: |
           cd internal/testbed/integration/smoke
+          go test -v
+
+      - name: Run dynatrace exporter e2e tests
+        env:
+          DBDOT_COLLECTOR_BIN: ${{ github.workspace }}/dist/collector-slim_linux_amd64
+          # The test module needs the private dt-protocols-go module to decode BIRB.
+          GOPRIVATE: github.com/Dynatrace/*
+        run: |
+          cd internal/testbed/integration/dtedgeprocessing
           go test -v
 
   k8s-multinode-matrix:

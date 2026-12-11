@@ -326,6 +326,12 @@ jobs:
             ${{ runner.os }}-gotools-
       - name: Install Tools
         run: bash .github/scripts/retry.sh make install-tools
+      # internal/testbed/integration/dtedgeprocessing depends on the private dt-protocols-go module.
+      - name: Grant access to private Dynatrace Go modules
+        uses: ./.github/actions/private-go-modules
+        with:
+          app-id: ${{ vars.PRIVATE_GO_MODULES_APP_ID }}
+          private-key: ${{ secrets.PRIVATE_GO_MODULES_APP_PRIVATE_KEY }}
       - name: Run Gosec Security Scanner
         run: make gosec
 

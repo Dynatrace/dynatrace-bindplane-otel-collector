@@ -1,0 +1,30 @@
+# dynatrace exporter e2e test
+
+Tests the `dynatrace` exporter (`dtedgeprocessingexporter`) of the slim Collector end to end.
+
+The Collector runs the self-monitoring (SFM) config of the Dynatrace Operator
+([source](https://github.com/Dynatrace/dynatrace-operator/blob/main/pkg/controllers/dynakube/selfmonitoring/testdata/configmap.yaml))
+with the `dynatrace` exporter in place of `otlp_http`, see [testdata/config.yaml](testdata/config.yaml)
+for the differences. The `k8s_attributes` processor is left out because the test runs the
+binary outside Kubernetes.
+
+The test sends two delta sums over OTLP/HTTP. One carries the `dt.managed_by=bindplane` data
+point attribute, which routes it to the `METRICS/SYSTEM_METRICS` ingest domain; the other goes
+to `METRICS/generic`. A mock BIRB endpoint decodes the bulks and the test checks:
+
+- the request: path, `Authorization: Bearer <platform token>`, `Dt-Tenant`, `Content-Type`
+- the ingest domain and tenant of each IRB
+- the metric values and the dimensions set by the Operator's transform processors
+
+All test data is synthetic.
+
+## Running
+
+This is a separate Go module because decoding BIRB needs the private
+`github.com/Dynatrace/dt-protocols-go` module, so you need access to it.
+
+```sh
+make agent DISTRO=slim
+cd internal/testbed/integration/dtedgeprocessing
+GOPRIVATE='github.com/Dynatrace/*' DBDOT_COLLECTOR_BIN=../../../../dist/collector-slim_$(go env GOOS)_$(go env GOARCH) go test -v
+```
