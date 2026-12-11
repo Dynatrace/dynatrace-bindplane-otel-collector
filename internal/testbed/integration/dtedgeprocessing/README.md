@@ -5,8 +5,8 @@ Tests the `dynatrace` exporter (`dtedgeprocessingexporter`) of the slim Collecto
 The Collector runs the self-monitoring (SFM) config of the Dynatrace Operator
 ([source](https://github.com/Dynatrace/dynatrace-operator/blob/main/pkg/controllers/dynakube/selfmonitoring/testdata/configmap.yaml))
 with the `dynatrace` exporter in place of `otlp_http`, see [config_examples/dynatrace-exporter-self-monitoring.yaml](../../../../config_examples/dynatrace-exporter-self-monitoring.yaml)
-for the differences. The `k8s_attributes` processor is left out because the test runs the
-binary outside Kubernetes.
+for the differences. The test takes the `k8s_attributes` processor out of the pipeline because it
+runs the binary outside Kubernetes.
 
 The test sends two delta sums over OTLP/HTTP. One carries the `dt.managed_by=bindplane` data
 point attribute, which routes it to the `METRICS/SYSTEM_METRICS` ingest domain; the other goes

@@ -230,7 +230,10 @@ func TestE2E_DynatraceExporter_OperatorSelfMonitoringConfig(t *testing.T) {
 	cfg := testutil.LoadConfig(t, "../../../../config_examples/dynatrace-exporter-self-monitoring.yaml").
 		Replace("http receiver port", func(s string) string { return testutil.ReplaceOtlpHTTPReceiverPort(s, httpPort) }).
 		Replace("health_check port", func(s string) string { return testutil.ReplaceHealthCheckPort(s, healthPort) }).
-		ReplaceString("/var/lib/dynatrace/secrets/tokens/platform-token", tokenFile)
+		ReplaceString("/var/lib/dynatrace/secrets/tokens/platform-token", tokenFile).
+		// k8s_attributes needs the Kubernetes API, the test runs the binary outside a cluster. It is
+		// taken out of the pipeline only, so its config is still validated.
+		ReplaceString("                - k8s_attributes\n", "")
 
 	testutil.StartCollector(t, testutil.CollectorParams{
 		Name:      "dtedgeprocessing",
