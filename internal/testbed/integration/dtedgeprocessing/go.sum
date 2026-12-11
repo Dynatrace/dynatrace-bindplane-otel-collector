@@ -170,8 +170,6 @@ github.com/modern-go/reflect2 v1.0.3-0.20250322232337-35a7c28c31ee h1:W5t00kpgFd
 github.com/modern-go/reflect2 v1.0.3-0.20250322232337-35a7c28c31ee/go.mod h1:yWuevngMOJpCy52FWWMvUC8ws7m/LJsjYzDa0/r8luk=
 github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 h1:C3w9PqII01/Oq1c1nUAm88MOHcQC9l5mIlSMApZMrHA=
 github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822/go.mod h1:+n7T8mK8HuQTcFwEeznm/DIxMOiR9yIdICNftLE1DvQ=
-github.com/open-telemetry/opentelemetry-collector-contrib/cmd/telemetrygen v0.166.0 h1:p0DeAicUm/z7GSgTDIZC7ZwJ8J0t10RppXSye19SoH4=
-github.com/open-telemetry/opentelemetry-collector-contrib/cmd/telemetrygen v0.166.0/go.mod h1:/EtV+tLFPdv9ME/8m+SOPVf20sSm9dmpt32OZdenIm0=
 github.com/open-telemetry/opentelemetry-collector-contrib/connector/routingconnector v0.166.0 h1:2IO6Unm8CODvrozHmDHNulUsaikhw/0DDSlneGAUwBM=
 github.com/open-telemetry/opentelemetry-collector-contrib/connector/routingconnector v0.166.0/go.mod h1:lHv1uQ9z7R0TSKWJ+XqkZZlzs2BcvWfn3y93yHKs74c=
 github.com/open-telemetry/opentelemetry-collector-contrib/connector/spanmetricsconnector v0.166.0 h1:BLmFhbmxjaCF8PMnH5ExLXD0eb72kLKT7kzBcTSHJuQ=
