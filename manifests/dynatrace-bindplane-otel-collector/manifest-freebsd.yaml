@@ -289,5 +289,14 @@ replaces:
   # Pinned for a release along with the resource detection processor. Remove once the processor is unpinned.
   - github.com/open-telemetry/opentelemetry-collector-contrib/internal/metadataproviders => github.com/open-telemetry/opentelemetry-collector-contrib/internal/metadataproviders v0.165.0
 
+  # TEST BUILD ONLY (dylanmyers/unix-testing): host metrics and file stats from the Bindplane contrib fork
+  # branch dylanmyers/hostmetrics-combined-test-v0.166 at 07d9ce560f06: the OTel v0.166.0 tag plus the merged
+  # #54118 and Dylan's open upstream PRs #54112 #54123 #54129 #54131 #54216 #54220 #54223 #54262. Later
+  # commits on that branch (test-shim:) are not used; the in-repo hostmetricsshim package covers those gaps.
+  # https://github.com/observIQ/opentelemetry-collector-contrib/tree/dylanmyers/hostmetrics-combined-test-v0.166
+  - github.com/open-telemetry/opentelemetry-collector-contrib/receiver/hostmetricsreceiver => github.com/observiq/opentelemetry-collector-contrib/receiver/hostmetricsreceiver v0.0.0-20261210011051-07d9ce560f06
+  - github.com/open-telemetry/opentelemetry-collector-contrib/receiver/filestatsreceiver => github.com/observiq/opentelemetry-collector-contrib/receiver/filestatsreceiver v0.0.0-20261210011051-07d9ce560f06
+
   # BSD host metrics come from the Bindplane gopsutil fork, which is maintained permanently.
-  - github.com/shirou/gopsutil/v4 => github.com/observIQ/gopsutil/v4 v4.0.0-20261208132141-26923088dcf9
+  # Fork master 658c857ed73d (includes fork PRs #86, #87, #90 and #92).
+  - github.com/shirou/gopsutil/v4 => github.com/observIQ/gopsutil/v4 v4.0.0-20261211171723-658c857ed73d
