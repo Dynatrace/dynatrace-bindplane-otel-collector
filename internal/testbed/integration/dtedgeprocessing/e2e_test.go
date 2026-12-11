@@ -112,6 +112,18 @@ func decodeBulk(data []byte) ([]record, error) {
 	return records, nil
 }
 
+func decodeAll(reqs []request) ([]record, error) {
+	var records []record
+	for _, req := range reqs {
+		rs, err := decodeBulk(req.body)
+		if err != nil {
+			return nil, err
+		}
+		records = append(records, rs...)
+	}
+	return records, nil
+}
+
 func decodeIRB(bulk *birb.BulkOfIngestRecordBatch, entry birb.TableOfContentsEntry) ([]record, error) {
 	reader, err := bulk.OpenIRBEntry(entry)
 	if err != nil {
@@ -250,14 +262,11 @@ func TestE2E_DynatraceExporter_OperatorSelfMonitoringConfig(t *testing.T) {
 	sendLogs(t, httpPort)
 
 	// The sending queue flushes after 10s (flush_timeout of the Operator config).
-	var records []record
+	// The condition keeps its records local: on timeout its goroutine can still
+	// be running, so it must not write a variable the test reads afterwards.
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		records = nil
-		for _, req := range endpoint.received() {
-			rs, err := decodeBulk(req.body)
-			require.NoError(c, err)
-			records = append(records, rs...)
-		}
+		records, err := decodeAll(endpoint.received())
+		require.NoError(c, err)
 		var names []string
 		for _, r := range records {
 			names = append(names, r.fields["metric.key"])
@@ -266,6 +275,8 @@ func TestE2E_DynatraceExporter_OperatorSelfMonitoringConfig(t *testing.T) {
 		assert.Contains(c, names, genericMetric)
 		assert.True(c, slices.ContainsFunc(records, isLog), "no log record")
 	}, time.Minute, time.Second, "the mock BIRB endpoint did not receive the metrics and the log")
+	records, err := decodeAll(endpoint.received())
+	require.NoError(t, err)
 
 	byName := map[string]record{}
 	var logRecords []record

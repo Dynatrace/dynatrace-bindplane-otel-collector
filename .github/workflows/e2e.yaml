@@ -148,7 +148,7 @@ jobs:
           GOPRIVATE: github.com/Dynatrace/*
         run: |
           cd internal/testbed/integration/dtedgeprocessing
-          go test -v
+          go test -count=1 -v
 
   k8s-multinode-matrix:
     strategy:
