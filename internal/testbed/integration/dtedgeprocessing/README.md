@@ -1,6 +1,7 @@
 # dynatrace exporter e2e test
 
-Tests the `dynatrace` exporter (`dtedgeprocessingexporter`) of the slim Collector end to end.
+Tests the `dynatrace` exporter (`dtedgeprocessingexporter`) end to end. The exporter is in both the full and the slim
+Collector; CI runs the test against the full build.
 
 The Collector runs the self-monitoring (SFM) config of the Dynatrace Operator
 ([source](https://github.com/Dynatrace/dynatrace-operator/blob/main/pkg/controllers/dynakube/selfmonitoring/testdata/configmap.yaml))
@@ -27,7 +28,10 @@ This is a separate Go module because decoding BIRB needs the private
 `github.com/Dynatrace/dt-protocols-go` module, so you need access to it.
 
 ```sh
-make agent DISTRO=slim
+make agent
 cd internal/testbed/integration/dtedgeprocessing
-GOPRIVATE='github.com/Dynatrace/*' DBDOT_COLLECTOR_BIN=../../../../dist/collector-slim_$(go env GOOS)_$(go env GOARCH) go test -v
+GOPRIVATE='github.com/Dynatrace/*' go test -v
 ```
+
+To test the slim build instead, run `make agent DISTRO=slim` and set
+`DBDOT_COLLECTOR_BIN=../../../../dist/collector-slim_$(go env GOOS)_$(go env GOARCH)`.
