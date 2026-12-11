@@ -227,7 +227,7 @@ func TestE2E_DynatraceExporter_OperatorSelfMonitoringConfig(t *testing.T) {
 
 	httpPort := testutil.GetAvailablePort(t)
 	healthPort := testutil.GetAvailablePort(t)
-	cfg := testutil.LoadConfig(t, "testdata/config.yaml").
+	cfg := testutil.LoadConfig(t, "testdata/config-sfm.yaml").
 		Replace("http receiver port", func(s string) string { return testutil.ReplaceOtlpHTTPReceiverPort(s, httpPort) }).
 		Replace("health_check port", func(s string) string { return testutil.ReplaceHealthCheckPort(s, healthPort) }).
 		ReplaceString("/var/lib/dynatrace/secrets/tokens/platform-token", tokenFile)

@@ -1,0 +1,116 @@
+# The self-monitoring (SFM) collector config of the Dynatrace Operator, see
+# https://github.com/Dynatrace/dynatrace-operator/blob/main/pkg/controllers/dynakube/selfmonitoring/testdata/configmap.yaml
+# Differences:
+# - the dynatrace exporter (dtedgeprocessingexporter) replaces otlp_http, sending BIRB to the
+#   mock endpoint in DT_BIRB_ENDPOINT, and the token is a platform token (scheme Bearer)
+# - no k8s_attributes processor: the test runs the binary outside Kubernetes
+# - a logs pipeline, which the Operator's SFM collector doesn't have
+# - internal metrics are off
+exporters:
+    dynatrace:
+        auth:
+            authenticator: bearertokenauth
+        endpoint: ${env:DT_BIRB_ENDPOINT}
+        tenant_uuid: abcd1234
+        sending_queue:
+            batch:
+                flush_timeout: 10s
+                max_size: 5000
+                min_size: 500
+extensions:
+    bearertokenauth:
+        filename: /var/lib/dynatrace/secrets/tokens/platform-token
+        scheme: Bearer
+    health_check:
+        endpoint: ${env:MY_POD_IP}:13133
+processors:
+    memory_limiter:
+        check_interval: 1s
+        limit_percentage: 80
+        spike_limit_percentage: 20
+    transform:
+        metric_statements:
+            - context: datapoint
+              statements:
+                - set(resource.attributes["k8s.pod.name"], attributes["k8s_pod_name"]) where attributes["k8s_pod_name"] != nil
+                - set(resource.attributes["k8s.namespace.name"], attributes["k8s_namespace_name"]) where attributes["k8s_namespace_name"] != nil
+                - set(resource.attributes["k8s.pod.ip"], attributes["k8s_pod_ip"]) where attributes["k8s_pod_ip"] != nil
+            - context: resource
+              statements:
+                - set(attributes["k8s.workload.name"], attributes["k8s.replicaset.name"]) where IsString(attributes["k8s.replicaset.name"])
+                - set(attributes["k8s.workload.name"], attributes["k8s.statefulset.name"]) where IsString(attributes["k8s.statefulset.name"])
+                - set(attributes["k8s.workload.name"], attributes["k8s.job.name"]) where IsString(attributes["k8s.job.name"])
+                - set(attributes["k8s.workload.name"], attributes["k8s.deployment.name"]) where IsString(attributes["k8s.deployment.name"])
+                - set(attributes["k8s.workload.name"], attributes["k8s.daemonset.name"]) where IsString(attributes["k8s.daemonset.name"])
+                - set(attributes["k8s.workload.name"], attributes["k8s.cronjob.name"]) where IsString(attributes["k8s.cronjob.name"])
+                - set(attributes["k8s.workload.kind"], "replicaset") where IsString(attributes["k8s.replicaset.name"])
+                - set(attributes["k8s.workload.kind"], "statefulset") where IsString(attributes["k8s.statefulset.name"])
+                - set(attributes["k8s.workload.kind"], "job") where IsString(attributes["k8s.job.name"])
+                - set(attributes["k8s.workload.kind"], "deployment") where IsString(attributes["k8s.deployment.name"])
+                - set(attributes["k8s.workload.kind"], "daemonset") where IsString(attributes["k8s.daemonset.name"])
+                - set(attributes["k8s.workload.kind"], "cronjob") where IsString(attributes["k8s.cronjob.name"])
+                - set(attributes["k8s.workload.uid"], attributes["k8s.replicaset.uid"]) where IsString(attributes["k8s.replicaset.uid"])
+                - set(attributes["k8s.workload.uid"], attributes["k8s.statefulset.uid"]) where IsString(attributes["k8s.statefulset.uid"])
+                - set(attributes["k8s.workload.uid"], attributes["k8s.job.uid"]) where IsString(attributes["k8s.job.uid"])
+                - set(attributes["k8s.workload.uid"], attributes["k8s.deployment.uid"]) where IsString(attributes["k8s.deployment.uid"])
+                - set(attributes["k8s.workload.uid"], attributes["k8s.daemonset.uid"]) where IsString(attributes["k8s.daemonset.uid"])
+                - set(attributes["k8s.workload.uid"], attributes["k8s.cronjob.uid"]) where IsString(attributes["k8s.cronjob.uid"])
+                - delete_key(attributes, "k8s.statefulset.name")
+                - delete_key(attributes, "k8s.replicaset.name")
+                - delete_key(attributes, "k8s.job.name")
+                - delete_key(attributes, "k8s.deployment.name")
+                - delete_key(attributes, "k8s.daemonset.name")
+                - delete_key(attributes, "k8s.cronjob.name")
+                - delete_key(attributes, "k8s.statefulset.uid")
+                - delete_key(attributes, "k8s.replicaset.uid")
+                - delete_key(attributes, "k8s.deployment.uid")
+                - delete_key(attributes, "k8s.daemonset.uid")
+                - delete_key(attributes, "k8s.job.uid")
+                - delete_key(attributes, "k8s.cronjob.uid")
+            - context: resource
+              statements:
+                - delete_key(attributes, "processor")
+                - delete_key(attributes, "otel.signal")
+                - delete_key(attributes, "otel.scope.name")
+                - delete_key(attributes, "otel.scope.version")
+            - context: resource
+              statements:
+                - set(attributes["k8s.cluster.name"], "${env:K8S_CLUSTER_NAME}") where attributes["k8s.cluster.name"] == nil and Len("${env:K8S_CLUSTER_NAME}") > 0
+            - context: resource
+              statements:
+                - merge_maps(attributes, ParseJSON(attributes["metadata.dynatrace.com"]), "upsert") where IsMatch(attributes["metadata.dynatrace.com"], "^\\{")
+                - delete_key(attributes, "metadata.dynatrace.com")
+    transform/selfmon_rename:
+        metric_statements:
+            - statements:
+                - replace_all_patterns(resource.attributes, "key", "_", ".")
+receivers:
+    otlp:
+        protocols:
+            http:
+                endpoint: ${env:MY_POD_IP}:4318
+service:
+    # Test only: the internal metrics server binds the fixed port 8888.
+    telemetry:
+        metrics:
+            level: none
+    extensions:
+        - health_check
+        - bearertokenauth
+    pipelines:
+        logs:
+            exporters:
+                - dynatrace
+            processors:
+                - memory_limiter
+            receivers:
+                - otlp
+        metrics:
+            exporters:
+                - dynatrace
+            processors:
+                - memory_limiter
+                - transform/selfmon_rename
+                - transform
+            receivers:
+                - otlp
