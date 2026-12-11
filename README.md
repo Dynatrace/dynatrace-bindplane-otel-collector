@@ -1,5 +1,15 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Dynatrace/dynatrace-bindplane-otel-collector/badge)](https://scorecard.dev/viewer/?uri=github.com/Dynatrace/dynatrace-bindplane-otel-collector)
 
+<a href="https://www.dynatrace.com">
+  <p align="center">
+    <picture>
+      <source media="(prefers-color-scheme: light)" srcset="docs/images/dynatrace-logo-light.svg" width="auto" height="50">
+      <source media="(prefers-color-scheme: dark)" srcset="docs/images/dynatrace-logo-dark.svg" width="auto" height="50">
+      <img alt="Dynatrace Logo" src="docs/images/dynatrace-logo-light.svg" width="auto" height="50">
+    </picture>
+  </p>
+</a>
+
 <a href="https://bindplane.com">
   <p align="center">
     <picture>
