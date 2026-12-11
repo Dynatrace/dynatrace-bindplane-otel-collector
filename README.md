@@ -1,24 +1,22 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Dynatrace/dynatrace-bindplane-otel-collector/badge)](https://scorecard.dev/viewer/?uri=github.com/Dynatrace/dynatrace-bindplane-otel-collector)
 
-<a href="https://www.dynatrace.com">
-  <p align="center">
+<p align="center">
+  <a href="https://www.dynatrace.com">
     <picture>
       <source media="(prefers-color-scheme: light)" srcset="docs/images/dynatrace-logo-light.svg" width="auto" height="50">
       <source media="(prefers-color-scheme: dark)" srcset="docs/images/dynatrace-logo-dark.svg" width="auto" height="50">
       <img alt="Dynatrace Logo" src="docs/images/dynatrace-logo-light.svg" width="auto" height="50">
     </picture>
-  </p>
-</a>
-
-<a href="https://bindplane.com">
-  <p align="center">
+  </a>
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <a href="https://bindplane.com">
     <picture>
       <source media="(prefers-color-scheme: light)" srcset="https://res.cloudinary.com/du4nxa27k/image/upload/v1734001913/bindplane-logo_czndai.svg" width="auto" height="50">
       <source media="(prefers-color-scheme: dark)" srcset="https://res.cloudinary.com/du4nxa27k/image/upload/v1734001913/bindplane-logo-dark_lkmoxd.svg" width="auto" height="50">
       <img alt="Bindplane Logo" src="https://res.cloudinary.com/du4nxa27k/image/upload/v1734001913/bindplane-logo_czndai.svg" width="auto" height="50">
     </picture>
-  </p>
-</a>
+  </a>
+</p>
 
 <p align="center">
   The Dynatrace Bindplane Distribution of OpenTelemetry Collector (DBDOT Collector) is a distribution of the upstream <a href="https://github.com/open-telemetry/opentelemetry-collector">OpenTelemetry Collector</a>, designed to be managed by <a href="https://bindplane.com/">Bindplane</a>. It implements the <a href="https://opentelemetry.io/docs/specs/opamp/">Open Agent Management Protocol</a> (OpAMP) and supports both standalone and managed modes. The DBDOT Collector is built using the <a href="https://github.com/open-telemetry/opentelemetry-collector/tree/main/cmd/builder">OpenTelemetry Collector Builder</a>.
