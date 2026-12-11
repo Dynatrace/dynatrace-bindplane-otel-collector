@@ -170,6 +170,8 @@ github.com/modern-go/reflect2 v1.0.3-0.20250322232337-35a7c28c31ee h1:W5t00kpgFd
 github.com/modern-go/reflect2 v1.0.3-0.20250322232337-35a7c28c31ee/go.mod h1:yWuevngMOJpCy52FWWMvUC8ws7m/LJsjYzDa0/r8luk=
 github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 h1:C3w9PqII01/Oq1c1nUAm88MOHcQC9l5mIlSMApZMrHA=
 github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822/go.mod h1:+n7T8mK8HuQTcFwEeznm/DIxMOiR9yIdICNftLE1DvQ=
+github.com/open-telemetry/opentelemetry-collector-contrib/cmd/telemetrygen v0.166.0 h1:p0DeAicUm/z7GSgTDIZC7ZwJ8J0t10RppXSye19SoH4=
+github.com/open-telemetry/opentelemetry-collector-contrib/cmd/telemetrygen v0.166.0/go.mod h1:/EtV+tLFPdv9ME/8m+SOPVf20sSm9dmpt32OZdenIm0=
 github.com/open-telemetry/opentelemetry-collector-contrib/connector/routingconnector v0.166.0 h1:2IO6Unm8CODvrozHmDHNulUsaikhw/0DDSlneGAUwBM=
 github.com/open-telemetry/opentelemetry-collector-contrib/connector/routingconnector v0.166.0/go.mod h1:lHv1uQ9z7R0TSKWJ+XqkZZlzs2BcvWfn3y93yHKs74c=
 github.com/open-telemetry/opentelemetry-collector-contrib/connector/spanmetricsconnector v0.166.0 h1:BLmFhbmxjaCF8PMnH5ExLXD0eb72kLKT7kzBcTSHJuQ=
@@ -251,8 +253,8 @@ github.com/shirou/gopsutil/v4 v4.26.10/go.mod h1:XpkIrcUMQhwte/dGxu57KtnMMFsbKel
 github.com/spf13/cobra v1.10.2 h1:DMTTonx5m65Ic0GOoRY2c16WCbHxOOw6xxezuLaBpcU=
 github.com/spf13/cobra v1.10.2/go.mod h1:7C1pvHqHw5A4vrJfjNwvOdzYu0Gml16OCs2GRiTUUS4=
 github.com/spf13/pflag v1.0.9/go.mod h1:McXfInJRrz4CZXVZOBLb0bTZqETkiAhM9Iw0y3An2Bg=
-github.com/spf13/pflag v1.0.10 h1:4EBh2KAYBwaONj6b2Ye1GiHfwjqyROoF4RwYO+vPwFk=
-github.com/spf13/pflag v1.0.10/go.mod h1:McXfInJRrz4CZXVZOBLb0bTZqETkiAhM9Iw0y3An2Bg=
+github.com/spf13/pflag v1.1.0 h1:6W6MbVUrnMb8PEhjkqwsVLY7ryuzRfFHF4mQd7L94ag=
+github.com/spf13/pflag v1.1.0/go.mod h1:McXfInJRrz4CZXVZOBLb0bTZqETkiAhM9Iw0y3An2Bg=
 github.com/splunk/stef/go/grpc v0.1.2 h1:jrqJpwquboEBczw7OJ52iDNe1Hq/0U4YKZLn3KUtG+Y=
 github.com/splunk/stef/go/grpc v0.1.2/go.mod h1:kUTIb+s2fp4BuvfzUhcQQG2w0MhWH17qiCto5CNl360=
 github.com/splunk/stef/go/otel v0.1.2 h1:Ks1vRoHeQMfGUbWQt5DYnFdc078bfV9JzRRbjFGc++w=

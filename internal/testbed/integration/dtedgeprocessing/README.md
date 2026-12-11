@@ -10,11 +10,13 @@ binary outside Kubernetes.
 
 The test sends two delta sums over OTLP/HTTP. One carries the `dt.managed_by=bindplane` data
 point attribute, which routes it to the `METRICS/SYSTEM_METRICS` ingest domain; the other goes
-to `METRICS/generic`. A mock BIRB endpoint decodes the bulks and the test checks:
+to `METRICS/generic`. telemetrygen also sends one log record through a logs pipeline that the
+test adds to the config. A mock BIRB endpoint decodes the bulks and the test checks:
 
 - the request: path, `Authorization: Bearer <platform token>`, `Dt-Tenant`, `Content-Type`
 - the ingest domain and tenant of each IRB
 - the metric values and the dimensions set by the Operator's transform processors
+- the log content and its resource attributes in `LOGS/generic`
 
 All test data is synthetic.
 
