@@ -91,6 +91,8 @@ replaces:
   # Internal Go modules — point ocb at the local checkouts.
   - github.com/dynatrace/dynatrace-bindplane-otel-collector/extension/opampconnectionextension => ../extension/opampconnectionextension
   - github.com/dynatrace/dynatrace-bindplane-otel-collector/pkg/report => ../pkg/report
+  # TEMPORARY, TEST BUILD ONLY: host metrics shim, linked in by `make agent` (see pkg/hostmetricsshim).
+  - github.com/dynatrace/dynatrace-bindplane-otel-collector/pkg/hostmetricsshim => ../pkg/hostmetricsshim
 
   # TEST BUILD ONLY (dylanmyers/unix-testing): host metrics from the Bindplane contrib fork
   # branch dylanmyers/hostmetrics-combined-test-v0.166 at 07d9ce560f06: the OTel v0.166.0 tag plus the merged
