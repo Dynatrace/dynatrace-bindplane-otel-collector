@@ -336,6 +336,28 @@ build-$(1)-%:
 endef
 $(foreach os,$(BSD_OSES),$(eval $(call BSD_BUILD_RULE,$(os))))
 
+# TEST BUILD ONLY: Solaris and illumos (amd64, full DISTRO). One manifest, manifest-solaris.yaml,
+# serves both GOOS values and generates into one build directory, so build them one at a time,
+# e.g. `make build-illumos-amd64`. There is no updater or service script for them yet.
+SUNOS_OSES := solaris illumos
+SUNOS_MANIFEST = $(BSD_MANIFEST_DIR)/manifest-solaris.yaml
+define SUNOS_BUILD_RULE
+build-$(1)-%:
+	CGO_ENABLED=0 GOOS=$(1) GOARCH=$$* $$(MAKE) agent MANIFEST=$$(SUNOS_MANIFEST) BUILD_DIR=$$(BSD_BUILD_DIR_BASE)-solaris
+endef
+$(foreach os,$(SUNOS_OSES),$(eval $(call SUNOS_BUILD_RULE,$(os))))
+
+.PHONY: build-sunos
+build-sunos:
+	$(MAKE) $(addsuffix -amd64,$(addprefix build-,$(SUNOS_OSES)))
+
+# Generates and compiles the Solaris and illumos builds the same way verify-manifest does.
+.PHONY: verify-manifest-sunos
+verify-manifest-sunos:
+	@set -e; for os in $(SUNOS_OSES); do \
+		GOOS=$$os GOARCH=amd64 $(MAKE) verify-manifest MANIFEST=$(SUNOS_MANIFEST) BUILD_DIR=$(BSD_BUILD_DIR_BASE)-solaris; \
+	done
+
 # BSD platforms the collector is released for. Not every Go port builds: OpenBSD
 # ppc64 lacks gopsutil's per-arch files, and Go has no FreeBSD riscv64 port.
 BSD_RELEASE_PLATFORMS := freebsd-amd64 freebsd-arm64 freebsd-arm openbsd-amd64 openbsd-arm64 openbsd-arm openbsd-riscv64 netbsd-amd64 netbsd-arm64 netbsd-arm dragonfly-amd64
@@ -369,6 +391,7 @@ check-bsd-manifest:
 			./scripts/check-aix-manifest.sh manifests/$$build/manifest.yaml manifests/$$build/manifest-$$os.yaml; \
 		done; \
 	done
+	./scripts/check-aix-manifest.sh manifests/dynatrace-bindplane-otel-collector/manifest.yaml manifests/dynatrace-bindplane-otel-collector/manifest-solaris.yaml
 
 # Checks the AIX feature gate skip list against the gates the AIX components register:
 # every hardcoded gate is registered or skipped, and no skipped gate is registered.
@@ -781,6 +804,12 @@ release-test:
 .PHONY: release-test-aix
 release-test-aix:
 	GORELEASER_CURRENT_TAG=$(SNAPSHOT_TAG) goreleaser release --config manifests/dynatrace-bindplane-otel-collector/.goreleaser-aix.yml --parallelism 4 --timeout $(GORELEASER_TIMEOUT) --skip=publish --skip=validate --skip=sign --clean --snapshot
+
+# TEST BUILD ONLY: build the Solaris and illumos archives, skip release and signing, and ignore a dirty
+# git tree. Not part of release-test or the release workflow.
+.PHONY: release-test-sunos
+release-test-sunos:
+	GORELEASER_CURRENT_TAG=$(SNAPSHOT_TAG) goreleaser release --config manifests/dynatrace-bindplane-otel-collector/.goreleaser-solaris.yml --parallelism 4 --timeout $(GORELEASER_TIMEOUT) --skip=publish --skip=validate --skip=sign --clean --snapshot
 
 # Build the BSDs of the selected DISTRO, skip release and signing, and ignore a dirty git tree
 .PHONY: release-test-bsd

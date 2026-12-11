@@ -1,0 +1,59 @@
+# TEST BUILD ONLY: Solaris and illumos goreleaser configuration (amd64).
+# Separate from the main .goreleaser.yml in this folder because both build from manifest-solaris.yaml.
+# Not part of the release workflow: `make release-test-sunos` builds the archives for testing. There is
+# no updater or service script for these platforms yet, so the archives hold the collector and its config.
+
+version: 2
+
+project_name: dynatrace-bindplane-otel-collector
+
+before:
+  hooks:
+    - make release-prep-gpg CURR_VERSION={{ .Version }}
+    - make build-sunos OUTDIR="tmp" VERSION=v{{ .Version }}
+
+after:
+  hooks:
+    - cmd: rm -rf tmp
+
+# https://goreleaser.com/customization/builds/#import-pre-built-binaries
+builds:
+  - id: collector
+    builder: prebuilt
+    binary: dynatrace-bindplane-otel-collector
+    goos:
+      - solaris
+      - illumos
+    goarch:
+      - amd64
+    prebuilt:
+      path: tmp/collector_{{ .Os }}_{{ .Arch }}{{ .Ext }}
+
+# https://goreleaser.com/customization/archive/
+archives:
+  - formats: [tar.gz]
+    name_template: "{{ .ProjectName }}-v{{ .Version }}-{{ .Os }}-{{ .Arch }}"
+    files:
+      - LICENSE
+      - src: release_deps/config.yaml
+        dst: "."
+        strip_parent: true
+      - src: release_deps/logging.yaml
+        dst: "."
+        strip_parent: true
+      - src: release_deps/plugins/*
+        dst: plugins
+        strip_parent: true
+      - src: release_deps/VERSION.txt
+        dst: "."
+        strip_parent: true
+      - src: release_deps/gpg-keys.tar.gz
+        dst: "."
+        strip_parent: true
+
+checksum:
+  name_template: "{{ .ProjectName }}-v{{ .Version }}-sunos-SHA256SUMS"
+  algorithm: sha256
+
+changelog:
+  disable: true
