@@ -35,6 +35,22 @@ func needsSudo() bool {
 	return os.Getuid() != 0
 }
 
+// systemctlPaths lists where a non-root updater looks for systemctl, in order.
+// It must match the list in install_sudoers in scripts/package/postinstall.sh.
+var systemctlPaths = []string{"/usr/bin/systemctl", "/bin/systemctl"}
+
+// systemctlPath returns the first of systemctlPaths that is an executable
+// file, or the bare name when there is none.
+func systemctlPath() string {
+	for _, p := range systemctlPaths {
+		info, err := os.Stat(p)
+		if err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o111 != 0 {
+			return p
+		}
+	}
+	return "systemctl"
+}
+
 // sudoCommand creates an exec.Cmd, prepending "sudo -n" when unprivileged is true.
 func sudoCommand(unprivileged bool, name string, args ...string) *exec.Cmd {
 	if unprivileged {
@@ -128,10 +144,19 @@ type linuxSystemdService struct {
 	unprivileged bool
 }
 
+// systemctlCommand returns the command that runs a systemctl action on the service.
+func (l linuxSystemdService) systemctlCommand(action string) *exec.Cmd {
+	name := "systemctl"
+	if l.unprivileged {
+		name = systemctlPath()
+	}
+	return sudoCommand(l.unprivileged, name, action, l.serviceName)
+}
+
 // Start the service. When unprivileged, the arguments must exactly match the
 // sudoers entry written by install_sudoers in scripts/package/postinstall.sh.
 func (l linuxSystemdService) Start() error {
-	cmd := sudoCommand(l.unprivileged, "systemctl", "start", l.serviceName)
+	cmd := l.systemctlCommand("start")
 	if err := runWithOutput(cmd); err != nil {
 		return fmt.Errorf("running systemctl failed: %w", err)
 	}
@@ -141,7 +166,7 @@ func (l linuxSystemdService) Start() error {
 // Stop the service. When unprivileged, the arguments must exactly match the
 // sudoers entry written by install_sudoers in scripts/package/postinstall.sh.
 func (l linuxSystemdService) Stop() error {
-	cmd := sudoCommand(l.unprivileged, "systemctl", "stop", l.serviceName)
+	cmd := l.systemctlCommand("stop")
 	if err := runWithOutput(cmd); err != nil {
 		return fmt.Errorf("running systemctl failed: %w", err)
 	}

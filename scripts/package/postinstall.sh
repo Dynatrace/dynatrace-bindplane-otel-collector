@@ -611,14 +611,21 @@ install_sudoers() {
       ;;
   esac
 
-  systemctl_path="$(command -v systemctl)"
-  case "$systemctl_path" in
-    /*) ;;
-    *)
-      echo "ERROR: could not resolve an absolute path for systemctl" >&2
-      exit 1
-      ;;
-  esac
+  # Choose systemctl from a fixed list of locations, not from PATH, so remote
+  # updates always call the same systemctl that the sudo rule allows.
+  systemctl_paths="/usr/bin/systemctl /bin/systemctl"
+  systemctl_path=""
+  for candidate in $systemctl_paths; do
+    if [ -f "$candidate" ] && [ -x "$candidate" ]; then
+      systemctl_path="$candidate"
+      break
+    fi
+  done
+  if [ -z "$systemctl_path" ]; then
+    echo "WARNING: systemctl was not found at any of: ${systemctl_paths}. The sudoers drop-in was not written and remote updates will fail." >&2
+    remove_sudoers
+    return 0
+  fi
 
   # sudo skips files in /etc/sudoers.d whose names contain a ".", so the
   # file isn't read until it has passed validation and been renamed.
@@ -665,15 +672,13 @@ check_sudo_grant() {
 
   # Ask sudo as DBDOT_USER, in a new session without a TTY, as the updater
   # runs. Asking as root with "sudo -l -U" would apply root's Defaults, such as
-  # requiretty, instead of DBDOT_USER's. Like the updater, pass a bare
-  # systemctl with the service's PATH. sudo then looks it up in secure_path, or
-  # in that PATH when secure_path isn't set, and must find the file named in
-  # the drop-in.
+  # requiretty, instead of DBDOT_USER's. Like the updater, pass the systemctl
+  # path named in the drop-in, with the service's PATH.
   if command -v runuser > /dev/null 2>&1 && command -v setsid > /dev/null 2>&1; then
     grant_ok=true
     grant_err=""
     for action in start stop; do
-      if ! action_err="$(LC_ALL=C setsid runuser -u "$DBDOT_USER" -- env PATH="$service_path" sudo -n -l systemctl "$action" dynatrace-bindplane-otel-collector.service 2>&1 > /dev/null)"; then
+      if ! action_err="$(LC_ALL=C setsid runuser -u "$DBDOT_USER" -- env PATH="$service_path" sudo -n -l "$systemctl_path" "$action" dynatrace-bindplane-otel-collector.service 2>&1 > /dev/null)"; then
         grant_ok=false
         grant_err="${grant_err}${action_err}"
       fi

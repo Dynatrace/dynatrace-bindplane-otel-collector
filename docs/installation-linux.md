@@ -142,6 +142,8 @@ Remote updates as a non-root user require:
   install or upgrade the package again.
 - `/etc/sudoers` must read `/etc/sudoers.d` (the `@includedir /etc/sudoers.d`
   line, present by default on most distributions).
+- `systemctl` at `/usr/bin/systemctl` or `/bin/systemctl`. The sudoers drop-in
+  names one of these two paths, and the updater runs the same one.
 - No `NoNewPrivileges=yes`, or other systemd settings that turn on
   `no_new_privs` for a non-root service (such as `RestrictSUIDSGID=yes`,
   `ProtectKernelTunables=yes` or `SystemCallFilter=`), in drop-ins for the
