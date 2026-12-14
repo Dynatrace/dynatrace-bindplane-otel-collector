@@ -21,6 +21,7 @@ The updater is not tied to one distribution. Install paths, service names and th
 8. The updater installs new artifacts, copying the new files into the the installation directory.
    * If installation fails for some reason, a rollback is initiated.
 9. The updater updates the service configuration.
+   * With systemd, the package owns the unit file and the updater does not change it.
 10. The updater starts the agent again, monitoring for agent to be healthy.
     * If the agent is determined to be healthy, the updater exits
     * If the agent is determined unhealthy or doesn't report healthy within 10 seconds, a rollback is initiated. 

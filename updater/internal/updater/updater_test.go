@@ -72,13 +72,12 @@ func TestUpdaterUpdate(t *testing.T) {
 		monitor := state_mocks.NewMockMonitor(t)
 
 		updater := &Updater{
-			installDir:               installDir,
-			installer:                installer,
-			svc:                      svc,
-			rollbacker:               rollbacker,
-			monitor:                  monitor,
-			logger:                   zaptest.NewLogger(t),
-			installedSystemdUnitPath: "testdata/otelcol.service.golden",
+			installDir: installDir,
+			installer:  installer,
+			svc:        svc,
+			rollbacker: rollbacker,
+			monitor:    monitor,
+			logger:     zaptest.NewLogger(t),
 		}
 
 		svc.On("Stop").Times(1).Return(nil)
@@ -93,9 +92,11 @@ func TestUpdaterUpdate(t *testing.T) {
 		err := updater.Update()
 		require.NoError(t, err)
 		require.NoFileExists(t, packageStatusPath)
+		// The updater never writes the systemd unit file.
+		require.NoFileExists(t, filepath.Join(installDir, "install", distro.Name()+".service"))
 	})
 
-	t.Run("Unprivileged update skips unit generation", func(t *testing.T) {
+	t.Run("Unprivileged update skips init script generation", func(t *testing.T) {
 		installDir := t.TempDir()
 
 		installer := install_mocks.NewMockInstaller(t)
@@ -104,14 +105,13 @@ func TestUpdaterUpdate(t *testing.T) {
 		monitor := state_mocks.NewMockMonitor(t)
 
 		updater := &Updater{
-			installDir:               installDir,
-			installer:                installer,
-			svc:                      svc,
-			rollbacker:               rollbacker,
-			monitor:                  monitor,
-			logger:                   zaptest.NewLogger(t),
-			installedSystemdUnitPath: filepath.Join(t.TempDir(), "missing.service"),
-			unprivileged:             true,
+			installDir:   installDir,
+			installer:    installer,
+			svc:          svc,
+			rollbacker:   rollbacker,
+			monitor:      monitor,
+			logger:       zaptest.NewLogger(t),
+			unprivileged: true,
 		}
 
 		svc.On("Stop").Times(1).Return(nil)
@@ -122,7 +122,7 @@ func TestUpdaterUpdate(t *testing.T) {
 
 		err := updater.Update()
 		require.NoError(t, err)
-		require.NoFileExists(t, filepath.Join(installDir, "install", distro.Name()+".service"))
+		require.NoFileExists(t, filepath.Join(installDir, "install", distro.Name()))
 	})
 
 	t.Run("Service stop fails", func(t *testing.T) {
@@ -134,13 +134,12 @@ func TestUpdaterUpdate(t *testing.T) {
 		monitor := state_mocks.NewMockMonitor(t)
 
 		updater := &Updater{
-			installDir:               installDir,
-			installer:                installer,
-			svc:                      svc,
-			rollbacker:               rollbacker,
-			monitor:                  monitor,
-			logger:                   zaptest.NewLogger(t),
-			installedSystemdUnitPath: "testdata/otelcol.service.golden",
+			installDir: installDir,
+			installer:  installer,
+			svc:        svc,
+			rollbacker: rollbacker,
+			monitor:    monitor,
+			logger:     zaptest.NewLogger(t),
 		}
 
 		svc.On("Stop").Times(1).Return(errors.New("insufficient permissions"))
@@ -158,13 +157,12 @@ func TestUpdaterUpdate(t *testing.T) {
 		monitor := state_mocks.NewMockMonitor(t)
 
 		updater := &Updater{
-			installDir:               installDir,
-			installer:                installer,
-			svc:                      svc,
-			rollbacker:               rollbacker,
-			monitor:                  monitor,
-			logger:                   zaptest.NewLogger(t),
-			installedSystemdUnitPath: "testdata/otelcol.service.golden",
+			installDir: installDir,
+			installer:  installer,
+			svc:        svc,
+			rollbacker: rollbacker,
+			monitor:    monitor,
+			logger:     zaptest.NewLogger(t),
 		}
 
 		err := errors.New("insufficient permissions")
@@ -188,13 +186,12 @@ func TestUpdaterUpdate(t *testing.T) {
 		monitor := state_mocks.NewMockMonitor(t)
 
 		updater := &Updater{
-			installDir:               installDir,
-			installer:                installer,
-			svc:                      svc,
-			rollbacker:               rollbacker,
-			monitor:                  monitor,
-			logger:                   zaptest.NewLogger(t),
-			installedSystemdUnitPath: "testdata/otelcol.service.golden",
+			installDir: installDir,
+			installer:  installer,
+			svc:        svc,
+			rollbacker: rollbacker,
+			monitor:    monitor,
+			logger:     zaptest.NewLogger(t),
 		}
 
 		err := errors.New("insufficient permissions")
@@ -218,13 +215,12 @@ func TestUpdaterUpdate(t *testing.T) {
 		monitor := state_mocks.NewMockMonitor(t)
 
 		updater := &Updater{
-			installDir:               installDir,
-			installer:                installer,
-			svc:                      svc,
-			rollbacker:               rollbacker,
-			monitor:                  monitor,
-			logger:                   zaptest.NewLogger(t),
-			installedSystemdUnitPath: "testdata/otelcol.service.golden",
+			installDir: installDir,
+			installer:  installer,
+			svc:        svc,
+			rollbacker: rollbacker,
+			monitor:    monitor,
+			logger:     zaptest.NewLogger(t),
 		}
 
 		err := errors.New("insufficient permissions")
@@ -249,13 +245,12 @@ func TestUpdaterUpdate(t *testing.T) {
 		monitor := state_mocks.NewMockMonitor(t)
 
 		updater := &Updater{
-			installDir:               installDir,
-			installer:                installer,
-			svc:                      svc,
-			rollbacker:               rollbacker,
-			monitor:                  monitor,
-			logger:                   zaptest.NewLogger(t),
-			installedSystemdUnitPath: "testdata/otelcol.service.golden",
+			installDir: installDir,
+			installer:  installer,
+			svc:        svc,
+			rollbacker: rollbacker,
+			monitor:    monitor,
+			logger:     zaptest.NewLogger(t),
 		}
 
 		err := errors.New("insufficient permissions")
@@ -280,13 +275,12 @@ func TestUpdaterUpdate(t *testing.T) {
 		monitor := state_mocks.NewMockMonitor(t)
 
 		updater := &Updater{
-			installDir:               installDir,
-			installer:                installer,
-			svc:                      svc,
-			rollbacker:               rollbacker,
-			monitor:                  monitor,
-			logger:                   zaptest.NewLogger(t),
-			installedSystemdUnitPath: "testdata/otelcol.service.golden",
+			installDir: installDir,
+			installer:  installer,
+			svc:        svc,
+			rollbacker: rollbacker,
+			monitor:    monitor,
+			logger:     zaptest.NewLogger(t),
 		}
 
 		err := errors.New("insufficient permissions")
@@ -312,13 +306,12 @@ func TestUpdaterUpdate(t *testing.T) {
 		monitor := state_mocks.NewMockMonitor(t)
 
 		updater := &Updater{
-			installDir:               installDir,
-			installer:                installer,
-			svc:                      svc,
-			rollbacker:               rollbacker,
-			monitor:                  monitor,
-			logger:                   zaptest.NewLogger(t),
-			installedSystemdUnitPath: "testdata/otelcol.service.golden",
+			installDir: installDir,
+			installer:  installer,
+			svc:        svc,
+			rollbacker: rollbacker,
+			monitor:    monitor,
+			logger:     zaptest.NewLogger(t),
 		}
 
 		err := errors.New("insufficient permissions")
@@ -344,13 +337,12 @@ func TestUpdaterUpdate(t *testing.T) {
 		monitor := state_mocks.NewMockMonitor(t)
 
 		updater := &Updater{
-			installDir:               installDir,
-			installer:                installer,
-			svc:                      svc,
-			rollbacker:               rollbacker,
-			monitor:                  monitor,
-			logger:                   zaptest.NewLogger(t),
-			installedSystemdUnitPath: "testdata/otelcol.service.golden",
+			installDir: installDir,
+			installer:  installer,
+			svc:        svc,
+			rollbacker: rollbacker,
+			monitor:    monitor,
+			logger:     zaptest.NewLogger(t),
 		}
 
 		svc.On("Stop").Times(1).Return(nil)
@@ -365,68 +357,34 @@ func TestUpdaterUpdate(t *testing.T) {
 	})
 }
 
-func TestGenerateLinuxServiceFiles(t *testing.T) {
-	// Windows does not use the files tested here, and has
+func TestGenerateInitScript(t *testing.T) {
+	// Windows does not use the file tested here, and has
 	// different newline characters that fail the test.
 	if runtime.GOOS == "windows" {
 		t.Skip("Skipping test on Windows as it is not applicable")
 		return
 	}
-	t.Run("Generate service files successfully", func(t *testing.T) {
+	t.Run("Generate init script successfully", func(t *testing.T) {
 		installDir := t.TempDir()
 		logger := zaptest.NewLogger(t)
 		u := &Updater{
-			installDir:               installDir,
-			logger:                   logger,
-			installedSystemdUnitPath: filepath.Join("testdata", "otelcol.service.golden"),
+			installDir: installDir,
+			logger:     logger,
 		}
 
 		defer os.RemoveAll(installDir)
 
-		err := u.generateLinuxServiceFiles()
+		err := u.generateInitScript()
 		require.NoError(t, err)
 
-		// Compare the generated files with golden files
-		compareFiles(t, filepath.Join(installDir, "install", distro.Name()+".service"), u.installedSystemdUnitPath, installDir)
+		// Compare the generated file with the golden file
 		compareFiles(t, filepath.Join(installDir, "install", distro.Name()), filepath.Join("testdata", "otelcol.golden"), installDir)
 
 		// Check file permissions
-		checkFilePermissions(t, filepath.Join(installDir, "install", distro.Name()+".service"), 0640)
 		checkFilePermissions(t, filepath.Join(installDir, "install", distro.Name()), 0755)
-	})
 
-	golden, err := os.ReadFile(filepath.Join("testdata", "otelcol.service.golden"))
-	require.NoError(t, err)
-
-	// The package's unit names the runtime user, and the updater keeps it. A
-	// root install's drop-in runs the service as root.
-	t.Run("Keeps the installed unit's user", func(t *testing.T) {
-		installDir := t.TempDir()
-		installedUnit := filepath.Join(t.TempDir(), "installed.service")
-		require.NoError(t, os.WriteFile(installedUnit, bytes.Replace(golden, []byte("\nUser=root\n"), []byte("\nUser=dbdot\n"), 1), 0600))
-
-		u := &Updater{
-			installDir:               installDir,
-			logger:                   zaptest.NewLogger(t),
-			installedSystemdUnitPath: installedUnit,
-		}
-		require.NoError(t, u.generateLinuxServiceFiles())
-		compareFiles(t, filepath.Join(installDir, "install", distro.Name()+".service"), installedUnit, installDir)
-	})
-
-	// systemd runs a unit without User= as root.
-	t.Run("Unit without User runs as root", func(t *testing.T) {
-		installDir := t.TempDir()
-		installedUnit := filepath.Join(t.TempDir(), "installed.service")
-		require.NoError(t, os.WriteFile(installedUnit, bytes.Replace(golden, []byte("\nUser=root\n"), []byte("\n"), 1), 0600))
-
-		u := &Updater{
-			installDir:               installDir,
-			logger:                   zaptest.NewLogger(t),
-			installedSystemdUnitPath: installedUnit,
-		}
-		require.NoError(t, u.generateLinuxServiceFiles())
-		compareFiles(t, filepath.Join(installDir, "install", distro.Name()+".service"), filepath.Join("testdata", "otelcol.service.golden"), installDir)
+		// The updater never writes the systemd unit file.
+		require.NoFileExists(t, filepath.Join(installDir, "install", distro.Name()+".service"))
 	})
 }
 
@@ -453,28 +411,4 @@ func checkFilePermissions(t *testing.T, filePath string, expectedPerm os.FileMod
 	require.NoError(t, err)
 
 	require.Equal(t, expectedPerm, info.Mode().Perm())
-}
-
-func TestReadFromSystemdFile(t *testing.T) {
-	u := &Updater{
-		installedSystemdUnitPath: "testdata/otelcol.service.golden",
-	}
-
-	t.Run("Extract Group from systemd unit file", func(t *testing.T) {
-		group, err := u.readFromSystemdFile("Group")
-		require.NoError(t, err)
-		require.Equal(t, "dbdot", group)
-	})
-
-	t.Run("Extract User from systemd unit file", func(t *testing.T) {
-		user, err := u.readFromSystemdFile("User")
-		require.NoError(t, err)
-		require.Equal(t, "root", user)
-	})
-
-	t.Run("Missing key", func(t *testing.T) {
-		value, err := u.readFromSystemdFile("DynamicUser")
-		require.NoError(t, err)
-		require.Empty(t, value)
-	})
 }

@@ -182,8 +182,8 @@ systemctl start dynatrace-bindplane-otel-collector.service
 systemctl stop dynatrace-bindplane-otel-collector.service
 ```
 
-The updater never changes the systemd unit file when it runs as a non-root
-user. Package installs and upgrades still update it.
+The updater never changes the systemd unit file. Package installs and upgrades
+update it.
 
 An install of v1.5.1 or older that set `DBDOT_UNPRIVILEGED=true` has no
 sudoers drop-in. Upgrade it once with the package manager or the install
