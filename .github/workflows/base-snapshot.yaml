@@ -138,7 +138,7 @@ jobs:
         uses: goreleaser/goreleaser-action@f06c13b6b1a9625abc9e6e439d9c05a8f2190e94 # v7.2.3
         with:
           distribution: goreleaser-pro
-          version: "v2.12.5"
+          version: "v2.20.6"
           args: release --snapshot --clean --split --fail-fast --skip=before,sign,sbom,docker --timeout 30m --config ${{ inputs.goreleaser_config }}
         env:
           GOOS: ${{ matrix.GOOS }}
