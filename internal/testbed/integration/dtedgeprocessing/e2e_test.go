@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package dtedgeprocessing tests the dynatrace exporter (dtedgeprocessingexporter) end to end.
-// The exporter is in both the full and the slim Collector. The Collector runs the
-// self-monitoring (SFM) config of the Dynatrace Operator and exports BIRB bulks to a mock
+// The exporter is in both the full and the slim Collector. The Collector runs a minimal
+// config (OTLP receiver, memory_limiter, dynatrace exporter) and exports BIRB bulks to a mock
 // endpoint, which decodes them for the assertions. CI runs it against the full build; set
 // DBDOT_COLLECTOR_BIN to test another binary.
 //
@@ -40,7 +40,6 @@ import (
 const (
 	tenantUUID    = "abcd1234"
 	platformToken = "e2e-synthetic-platform-token"
-	clusterName   = "e2e-cluster"
 	birbPath      = "/v3/birb"
 
 	sfmMetric     = "e2e.sfm.metric"
@@ -182,16 +181,12 @@ func decodePayload(md birb.IngestRecordBatchMetadata, payload *nobex.NxRef) (rec
 
 // metrics returns two delta sums from two senders. Only the SFM one carries the
 // dt.managed_by=bindplane data point attribute, which routes it to SYSTEM_METRICS.
-// The resource and data point attributes are shaped like the ones the Operator's
-// transform processors rewrite.
 func metrics() pmetric.Metrics {
 	md := pmetric.NewMetrics()
-	add := func(service, pod, name string, value int64, sfm bool) {
+	add := func(service, name string, value int64, sfm bool) {
 		rm := md.ResourceMetrics().AppendEmpty()
 		res := rm.Resource().Attributes()
 		res.PutStr("service.name", service)
-		res.PutStr("k8s.replicaset.name", service+"-5d4f7")
-		res.PutStr("metadata.dynatrace.com", `{"dt.cost.costcenter":"cc-e2e"}`)
 
 		m := rm.ScopeMetrics().AppendEmpty().Metrics().AppendEmpty()
 		m.SetName(name)
@@ -203,13 +198,12 @@ func metrics() pmetric.Metrics {
 		dp.SetStartTimestamp(pcommon.NewTimestampFromTime(now.Add(-time.Minute)))
 		dp.SetTimestamp(pcommon.NewTimestampFromTime(now))
 		dp.SetIntValue(value)
-		dp.Attributes().PutStr("k8s_pod_name", pod)
 		if sfm {
 			dp.Attributes().PutStr("dt.managed_by", "bindplane")
 		}
 	}
-	add("sfm-sender", "sfm-pod", sfmMetric, 42, true)
-	add("generic-sender", "generic-pod", genericMetric, 7, false)
+	add("sfm-sender", sfmMetric, 42, true)
+	add("generic-sender", genericMetric, 7, false)
 	return md
 }
 
@@ -229,11 +223,10 @@ func logs() plog.Logs {
 	return ld
 }
 
-// TestE2E_DynatraceExporter_OperatorSelfMonitoringConfig sends an SFM metric, a generic metric and
+// TestE2E_DynatraceExporter sends an SFM metric, a generic metric and
 // a log through the Collector and verifies the BIRB requests at
-// the mock endpoint: headers, ingest domain, tenant, metric values, the log content and the
-// resource attributes set by the Operator's processors.
-func TestE2E_DynatraceExporter_OperatorSelfMonitoringConfig(t *testing.T) {
+// the mock endpoint: headers, ingest domain, tenant, metric values, dimensions and the log content.
+func TestE2E_DynatraceExporter(t *testing.T) {
 	endpoint := startBirbEndpoint(t)
 
 	tokenFile := filepath.Join(t.TempDir(), "platform-token")
@@ -244,10 +237,7 @@ func TestE2E_DynatraceExporter_OperatorSelfMonitoringConfig(t *testing.T) {
 	cfg := testutil.LoadConfig(t, "../../../../config_examples/dynatrace-exporter-self-monitoring.yaml").
 		Replace("http receiver port", func(s string) string { return testutil.ReplaceOtlpHTTPReceiverPort(s, httpPort) }).
 		Replace("health_check port", func(s string) string { return testutil.ReplaceHealthCheckPort(s, healthPort) }).
-		ReplaceString("/var/lib/dynatrace/secrets/tokens/platform-token", tokenFile).
-		// k8s_attributes needs the Kubernetes API, the test runs the binary outside a cluster. It is
-		// taken out of the pipeline only, so its config is still validated.
-		ReplaceString("                - k8s_attributes\n", "")
+		ReplaceString("/var/lib/dynatrace/secrets/tokens/platform-token", tokenFile)
 
 	testutil.StartCollector(t, testutil.CollectorParams{
 		Name:      "dtedgeprocessing",
@@ -255,7 +245,6 @@ func TestE2E_DynatraceExporter_OperatorSelfMonitoringConfig(t *testing.T) {
 		ReadyPort: httpPort,
 		Env: map[string]string{
 			"MY_POD_IP":        "127.0.0.1",
-			"K8S_CLUSTER_NAME": clusterName,
 			"DT_BIRB_ENDPOINT": endpoint.server.URL + birbPath,
 		},
 	})
@@ -263,7 +252,7 @@ func TestE2E_DynatraceExporter_OperatorSelfMonitoringConfig(t *testing.T) {
 	oteltest.ExportMetricsHTTP(t, httpPort, metrics())
 	oteltest.ExportLogsHTTP(t, httpPort, logs())
 
-	// The sending queue flushes after 10s (flush_timeout of the Operator config).
+	// The sending queue flushes after 10s (flush_timeout of the config).
 	// The condition keeps its records local: on timeout its goroutine can still
 	// be running, so it must not write a variable the test reads afterwards.
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
@@ -307,12 +296,11 @@ func TestE2E_DynatraceExporter_OperatorSelfMonitoringConfig(t *testing.T) {
 		name    string
 		domain  birb.IngestDomainType
 		service string
-		pod     string
 		value   float64
 		sfm     bool
 	}{
-		{sfmMetric, birb.IngestDomainTypeMetricsSystemMetrics, "sfm-sender", "sfm-pod", 42, true},
-		{genericMetric, birb.IngestDomainTypeMetricsGeneric, "generic-sender", "generic-pod", 7, false},
+		{sfmMetric, birb.IngestDomainTypeMetricsSystemMetrics, "sfm-sender", 42, true},
+		{genericMetric, birb.IngestDomainTypeMetricsGeneric, "generic-sender", 7, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -328,20 +316,8 @@ func TestE2E_DynatraceExporter_OperatorSelfMonitoringConfig(t *testing.T) {
 				assert.NotContains(t, r.fields, "dt.managed_by")
 			}
 
-			// Resource attributes become dimensions, after the Operator's transform processors.
-			for k, v := range map[string]string{
-				"service.name":       tt.service,
-				"k8s.pod.name":       tt.pod,
-				"k8s.workload.kind":  "replicaset",
-				"k8s.workload.name":  tt.service + "-5d4f7",
-				"k8s.cluster.name":   clusterName,
-				"dt.cost.costcenter": "cc-e2e",
-			} {
-				assert.Equal(t, v, r.fields[k], "dimension %s", k)
-			}
-			for _, k := range []string{"k8s.replicaset.name", "metadata.dynatrace.com"} {
-				assert.NotContains(t, r.fields, k, "dimension %s should have been removed by the transform processor", k)
-			}
+			// Resource attributes become dimensions.
+			assert.Equal(t, tt.service, r.fields["service.name"], "dimension service.name")
 		})
 	}
 	assert.Len(t, byName, len(tests), "unexpected metrics: %v", byName)

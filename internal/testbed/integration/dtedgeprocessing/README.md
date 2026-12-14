@@ -1,8 +1,7 @@
 # dynatrace exporter e2e test
 
-The Collector runs [config_examples/dynatrace-exporter-self-monitoring.yaml](../../../../config_examples/dynatrace-exporter-self-monitoring.yaml).
-The test takes the `k8s_attributes` processor out of the pipeline because it
-runs the binary outside Kubernetes.
+The Collector runs [config_examples/dynatrace-exporter-self-monitoring.yaml](../../../../config_examples/dynatrace-exporter-self-monitoring.yaml), a minimal
+config with the OTLP receiver, the `memory_limiter` processor and the `dynatrace` exporter.
 
 The test sends two delta sums over OTLP/HTTP. One carries the `dt.managed_by=bindplane` data
 point attribute, which routes it to the `METRICS/SYSTEM_METRICS` ingest domain; the other goes
@@ -11,7 +10,7 @@ the example config. A mock BIRB endpoint decodes the bulks and the test checks:
 
 - the request: path, `Authorization: Bearer <platform token>`, `Dt-Tenant`, `Content-Type`
 - the ingest domain and tenant of each IRB
-- the metric values and the dimensions set by the config's transform processors, and that
+- the metric values, the `service.name` dimension, and that
   `dt.managed_by` stays a dimension of the SFM metric only
 - the log content and its resource attributes in `LOGS/generic`
 
