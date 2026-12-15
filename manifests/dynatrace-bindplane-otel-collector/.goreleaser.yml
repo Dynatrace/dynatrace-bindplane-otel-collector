@@ -242,12 +242,9 @@ sboms:
         "../build/",
       ]
     artifacts: binary
-    # goreleaser passes cyclonedx-gomod only these variables (plus HOME, PATH and
-    # a few others), so the GOPRIVATE the Makefile exports does not reach it.
     env:
       - GOARCH={{ .Arch }}
       - GOOS={{ .Os }}
-      - GOPRIVATE=github.com/Dynatrace/*
     documents:
       - >-
         {{ .ProjectName }}_
