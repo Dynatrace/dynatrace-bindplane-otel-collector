@@ -78,9 +78,9 @@ BUILD_DATE ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 #                      Goreleaser still runs from the repository root; only the
 #                      config files live there.
 #   RELEASE_TEST_SKIP  extra goreleaser --skip steps of the local `release-test`
-#                      snapshot. Both builds skip the container images by
-#                      default, they need docker buildx; the slim build also
-#                      skips its SBOMs, they need cyclonedx-gomod. Run
+#                      snapshot. Both builds skip the container images and
+#                      SBOMs by default, they need docker buildx and
+#                      cyclonedx-gomod. Run
 #                      `make release-test RELEASE_TEST_SKIP=` for all.
 DISTRO ?= full
 ifeq ($(DISTRO),full)
@@ -93,7 +93,7 @@ PRODUCT_NAME = dynatrace-bindplane-otel-collector
 PLIST_SRC = service/com.dynatrace.bindplane.otel.collector.plist
 DISTRO_BUILD_TAGS =
 GORELEASER_DIR = manifests/dynatrace-bindplane-otel-collector
-RELEASE_TEST_SKIP ?= docker
+RELEASE_TEST_SKIP ?= docker,sbom
 else ifeq ($(DISTRO),slim)
 MANIFEST ?= manifests/dynatrace-bindplane-otel-collector-slim/manifest.yaml
 BUILD_DIR ?= ./build-slim

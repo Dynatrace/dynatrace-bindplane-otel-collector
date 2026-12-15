@@ -39,5 +39,5 @@ jobs:
       build-msi: ${{ inputs.distro == 'full' }}
       build-aix: ${{ inputs.distro == 'full' }}
       containers: true
-      sbom: ${{ inputs.distro == 'slim' }}
+      sbom: true
     secrets: inherit
