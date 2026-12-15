@@ -166,8 +166,9 @@ EOF
 [Unit]
 Description=Dynatrace Bindplane Distribution of OpenTelemetry Collector
 After=network.target
-StartLimitIntervalSec=120
-StartLimitBurst=5
+# No start limit: after a failed remote update, systemd must still accept
+# the start of the restored collector.
+StartLimitIntervalSec=0
 [Service]
 Type=simple
 User=${DBDOT_USER}
