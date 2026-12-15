@@ -36,6 +36,9 @@ var hardcodedFeatureGates = []string{
 	"connector.spanmetrics.includeCollectorInstanceID",
 	// Added in v1.5.0. Remove in v1.7.0.
 	"-exporter.prometheus.DisableResourceToTelemetryConversion",
+	// Added in v1.6.0. Remove in v1.7.0.
+	"-receiver.prometheus.UseTargetUrlForServerAddress",
+	"-receiver.prometheus_remote_write.disableJobSplit",
 }
 
 // SetFeatureFlags sets hardcoded collector feature flags
