@@ -642,6 +642,11 @@ Defaults:${DBDOT_USER} !requiretty
 ${DBDOT_USER} ALL=(root) NOPASSWD: ${systemctl_path} start dynatrace-bindplane-otel-collector.service
 ${DBDOT_USER} ALL=(root) NOPASSWD: ${systemctl_path} stop dynatrace-bindplane-otel-collector.service
 EOF
+  # sudo-rs has no requiretty setting and rejects the line that turns it off.
+  if ! visudo -cf "$tmp_file" > /dev/null 2>&1; then
+    rules="$(grep -v requiretty "$tmp_file")"
+    printf '%s\n' "$rules" > "$tmp_file"
+  fi
   chown root:root "$tmp_file"
   chmod 0440 "$tmp_file"
 
