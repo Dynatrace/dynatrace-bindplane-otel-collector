@@ -108,7 +108,7 @@ Then edit the draft GitHub release, set it as the latest release, and publish it
 ## Testing a release locally
 
 1. Run `make install-tools`
-2. Run `make release-test`, or `make release-test DISTRO=slim` for the slim build. Both snapshots skip the container images by default because they need docker buildx, and the slim one also skips its SBOMs because they need cyclonedx-gomod. Run `make release-test RELEASE_TEST_SKIP=` (add `DISTRO=slim` for slim) to include them.
+2. Run `make release-test`, or `make release-test DISTRO=slim` for the slim build. Both snapshots skip the container images and SBOMs by default because they need docker buildx and cyclonedx-gomod. Run `make release-test RELEASE_TEST_SKIP=` (add `DISTRO=slim` for slim) to include them.
 
 To rehearse a release in GitHub Actions, run the `release-test` workflow and select the `distro`. It calls the same reusable `base-release` workflow as the release workflows with `dry-run` set, so goreleaser skips publishing and nothing is released. The artifact bundles are uploaded as the `artifact-bundles-<product>` workflow artifact instead. Both builds build their container images in the rehearsal without pushing them, and goreleaser skips signing, because the images are signed by digest, which needs them to be pushed. Only the artifact bundles are signed, see [Artifacts from a release-test run](./verify-signature.md#artifacts-from-a-release-test-run).
 
