@@ -220,7 +220,7 @@ nfpms:
       postremove: ./scripts/package/postremove.sh
 
 # https://goreleaser.com/customization/sbom/
-# One CycloneDX SBOM per collector binary. The binaries are prebuilt, so 
+# One CycloneDX SBOM per collector binary. The binaries are prebuilt, so
 # cyclonedx-gomod analyzes the module ocb generated for them. The
 # command runs in dist/, hence the relative module path.
 sboms:
