@@ -89,7 +89,7 @@ Membership in the `docker` group is equivalent to root. Don't add the `dbdot` us
 Files you add to `/opt/dynatrace-bindplane-otel-collector`, such as credentials, must be readable by the `dbdot` user. Write them as that user, so that root never writes into the directory the `dbdot` user owns:
 
 ```sh
-sudo cat sa.json | sudo runuser -u dbdot -- sh -c 'umask 077 && cat > /opt/dynatrace-bindplane-otel-collector/sa.json'
+sudo cat sa.json | sudo setsid -w runuser -u dbdot -- sh -c 'umask 077 && cat > /opt/dynatrace-bindplane-otel-collector/sa.json'
 ```
 
 ## Package configuration
@@ -138,7 +138,7 @@ when `DBDOT_UNPRIVILEGED` is unset. To run it as the `dbdot` user instead:
 5. Restore your files as the runtime user, for example:
 
    ```sh
-   sudo cat manager.yaml.bak | sudo runuser -u dbdot -- sh -c 'umask 027 && cat > /opt/dynatrace-bindplane-otel-collector/manager.yaml'
+   sudo cat manager.yaml.bak | sudo setsid -w runuser -u dbdot -- sh -c 'umask 027 && cat > /opt/dynatrace-bindplane-otel-collector/manager.yaml'
    ```
 
 The package also refuses an install when it can't tell which user the

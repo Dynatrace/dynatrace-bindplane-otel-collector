@@ -43,9 +43,11 @@ umask go-w
 # entry in it with a symbolic link, which root would follow. So the command
 # runs as that user and can only reach files the user could already change.
 # Otherwise nothing runs as the runtime user, and the command runs as root.
+# setsid detaches the command from the installer's terminal, so no other
+# process of the runtime user can type into that terminal.
 run_as_home_owner() {
     if [ "${DBDOT_UNPRIVILEGED}" = "true" ]; then
-        runuser -u "$DBDOT_USER" -g "$DBDOT_GROUP" -- "$@"
+        setsid -w runuser -u "$DBDOT_USER" -g "$DBDOT_GROUP" -- "$@"
     else
         "$@"
     fi

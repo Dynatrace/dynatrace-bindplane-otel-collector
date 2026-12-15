@@ -32,6 +32,11 @@ run_create() {
   sh -c ". '$WORK/lib.sh'
     chown() { :; }
     chgrp() { :; }
+    setsid() {
+      printf '%s\n' \"\$*\" > '$1/setsid.args'
+      shift
+      \"\$@\"
+    }
     runuser() {
       printf '%s\n' \"\$*\" > '$1/runuser.args'
       while [ \"\$1\" != -- ]; do shift; done; shift
@@ -74,6 +79,7 @@ ok=true
 [ "$(cat "$dir/manager.yaml")" = "$expected_full" ] || ok=false
 [ "$(mode "$dir/manager.yaml")" = "-rw-r-----" ] || ok=false
 grep -q -- '-u dbdot -g dbdot --' "$dir/runuser.args" 2>/dev/null || ok=false
+grep -q -- '^-w runuser ' "$dir/setsid.args" 2>/dev/null || ok=false
 # The secret key goes through stdin, not runuser's arguments
 ! grep -q s3cret "$dir/runuser.args" 2>/dev/null || ok=false
 check linux_writes_through_runuser $ok

@@ -2215,7 +2215,7 @@ create_manager_yml()
       command printf 'endpoint: "%s"\n' "$OPAMP_ENDPOINT"
       [ -n "$OPAMP_LABELS" ] && command printf 'labels: "%s"\n' "$OPAMP_LABELS"
       [ -n "$OPAMP_SECRET_KEY" ] && command printf 'secret_key: "%s"\n' "$OPAMP_SECRET_KEY"
-    } | runuser -u "$COLLECTOR_USER" -g "$COLLECTOR_GROUP" -- sh -c 'umask 027 && cat > "$1"' sh "$manager_yml_path"
+    } | setsid -w runuser -u "$COLLECTOR_USER" -g "$COLLECTOR_GROUP" -- sh -c 'umask 027 && cat > "$1"' sh "$manager_yml_path"
   fi
 }
 
