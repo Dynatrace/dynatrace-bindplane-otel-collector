@@ -23,8 +23,7 @@
         "/^github\\.com/open-telemetry/opentelemetry-collector/",
         "/^go\\.opentelemetry\\.io//",
         "github.com/open-telemetry/opamp-go",
-        "/^github\\.com/dynatrace/dynatrace-bindplane-otel-(contrib|collector)//",
-        "/^github\\.com/Dynatrace/dt-otelcol-edge-processing-components//"
+        "/^github\\.com/dynatrace/dynatrace-bindplane-otel-(contrib|collector)//"
       ],
       "description": "OpenTelemetry and inter-module updates are done manually via make update-otel / make update-modules",
       "enabled": false

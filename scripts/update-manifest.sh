@@ -73,7 +73,6 @@ update_manifest() {
     bump "$manifest" 'go.opentelemetry.io/collector/'         "$(current_version "$manifest" 'go.opentelemetry.io/collector/' 'v1\.')"      "$PDATA_VERSION"
     bump "$manifest" 'opentelemetry-collector-contrib/'       "$(current_version "$manifest" 'opentelemetry-collector-contrib/' 'v1\.')"    "$CONTRIB_STABLE_VERSION"
     bump "$manifest" 'dynatrace-bindplane-otel-contrib/'      "$(current_version "$manifest" 'dynatrace-bindplane-otel-contrib/' 'v')"      "$DBDOT_CONTRIB_VERSION"
-    bump "$manifest" 'dt-otelcol-edge-processing-components/' "$(current_version "$manifest" 'dt-otelcol-edge-processing-components/' 'v')" "$OTEL_VERSION"
     bump "$manifest" 'dynatrace-bindplane-otel-collector/'    "$(current_version "$manifest" 'dynatrace-bindplane-otel-collector/' 'v')"    "$MODULE_VERSION"
 
     echo "Versions now in $manifest:"
