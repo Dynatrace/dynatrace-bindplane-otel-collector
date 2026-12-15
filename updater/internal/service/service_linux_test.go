@@ -25,7 +25,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dynatrace/dynatrace-bindplane-otel-collector/updater/internal/path"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap/zaptest"
 )
@@ -222,34 +221,19 @@ func TestRunWithOutput(t *testing.T) {
 	})
 }
 
-func TestLinuxSystemdServiceUnprivileged(t *testing.T) {
-	// The unprivileged field is set directly, so this runs the same for any uid.
-	installDir := t.TempDir()
-	installedServiceFilePath := filepath.Join(t.TempDir(), packagedServiceName)
-	installedContent := []byte("[Unit]\nDescription=installed unit\n")
-	require.NoError(t, os.WriteFile(installedServiceFilePath, installedContent, 0600))
-
-	l := &linuxSystemdService{
-		newServiceFilePath:       filepath.Join(t.TempDir(), "missing.service"),
-		serviceName:              "dbdot-nonexistent-test.service",
-		installedServiceFilePath: installedServiceFilePath,
-		installDir:               installDir,
-		logger:                   zaptest.NewLogger(t),
-		unprivileged:             true,
+// The package owns the unit file, so Update and Backup do nothing for any user.
+func TestLinuxSystemdServiceNeverWritesUnit(t *testing.T) {
+	for _, unprivileged := range []bool{true, false} {
+		t.Run(fmt.Sprintf("unprivileged=%t", unprivileged), func(t *testing.T) {
+			l := &linuxSystemdService{
+				serviceName:  "dbdot-nonexistent-test.service",
+				logger:       zaptest.NewLogger(t),
+				unprivileged: unprivileged,
+			}
+			require.NoError(t, l.Update())
+			require.NoError(t, l.Backup())
+		})
 	}
-
-	t.Run("Update does nothing", func(t *testing.T) {
-		require.NoError(t, l.Update())
-
-		content, err := os.ReadFile(installedServiceFilePath)
-		require.NoError(t, err)
-		require.Equal(t, installedContent, content)
-	})
-
-	t.Run("Backup does nothing", func(t *testing.T) {
-		require.NoError(t, l.Backup())
-		require.NoFileExists(t, path.BackupServiceFile(installDir))
-	})
 }
 
 // sudoersHeredocStart is the line in install_sudoers (postinstall.sh) that

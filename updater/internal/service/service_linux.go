@@ -100,12 +100,9 @@ func NewService(logger *zap.Logger, installDir string, opts ...Option) Service {
 	// Base struct choice on
 	if path.LinuxServiceCmdName() == "systemctl" {
 		linuxSvc = &linuxSystemdService{
-			newServiceFilePath:       filepath.Join(path.ServiceFileDir(installDir), svcFileName),
-			serviceName:              svcFileName,
-			installedServiceFilePath: path.SystemdFilePath,
-			installDir:               installDir,
-			logger:                   logger.Named("linux-systemd-service"),
-			unprivileged:             needsSudo(),
+			serviceName:  svcFileName,
+			logger:       logger.Named("linux-systemd-service"),
+			unprivileged: needsSudo(),
 		}
 	} else {
 		linuxSvc = &linuxSysVService{
@@ -130,17 +127,11 @@ type linuxService interface {
 }
 
 type linuxSystemdService struct {
-	// newServiceFilePath is the file path to the new unit file
-	newServiceFilePath string
 	// serviceName is the name of the service
 	serviceName string
-	// installedServiceFilePath is the file path to the installed unit file
-	installedServiceFilePath string
-	installDir               string
-	logger                   *zap.Logger
+	logger      *zap.Logger
 	// unprivileged is true when the updater runs as a non-root user. In that
-	// case the unit file is managed by the package only, and the only
-	// privileged commands are Start and Stop (via sudo).
+	// case Start and Stop run through sudo.
 	unprivileged bool
 }
 
@@ -173,108 +164,20 @@ func (l linuxSystemdService) Stop() error {
 	return nil
 }
 
-// installs the service
-func (l linuxSystemdService) install() error {
-	inFile, err := os.Open(l.newServiceFilePath)
-	if err != nil {
-		return fmt.Errorf("failed to open input file: %w", err)
-	}
-	defer func() {
-		err := inFile.Close()
-		if err != nil {
-			log.Default().Printf("Service Install: Failed to close input file: %s", err)
-		}
-	}()
-
-	outFile, err := os.OpenFile(l.installedServiceFilePath, os.O_CREATE|os.O_WRONLY, 0600)
-	if err != nil {
-		return fmt.Errorf("failed to open output file: %w", err)
-	}
-	defer func() {
-		err := outFile.Close()
-		if err != nil {
-			log.Default().Printf("Service Install: Failed to close output file: %s", err)
-		}
-	}()
-
-	if _, err := io.Copy(outFile, inFile); err != nil {
-		return fmt.Errorf("failed to copy service file: %w", err)
-	}
-
-	//#nosec G204 -- serviceName is not determined by user input
-	cmd := exec.Command("systemctl", "daemon-reload")
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("reloading systemctl failed: %w", err)
-	}
-
-	//#nosec G204 -- serviceName is not determined by user input
-	cmd = exec.Command("systemctl", "enable", l.serviceName)
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("enabling unit file failed: %w", err)
-	}
-
-	return nil
-}
-
-// uninstalls the service
-func (l linuxSystemdService) uninstall() error {
-	//#nosec G204 -- serviceName is not determined by user input
-	cmd := exec.Command("systemctl", "disable", l.serviceName)
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("failed to disable unit: %w", err)
-	}
-
-	if err := os.Remove(l.installedServiceFilePath); err != nil {
-		return fmt.Errorf("failed to remove service file: %w", err)
-	}
-
-	//#nosec G204 -- serviceName is not determined by user input
-	cmd = exec.Command("systemctl", "daemon-reload")
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("reloading systemctl failed: %w", err)
-	}
-
-	return nil
-}
-
-// Update replaces the installed unit file with the new one. When unprivileged
-// it does nothing: the package owns the unit file, and the non-root updater
-// must never write it.
+// Update does nothing. The package owns the unit file, and the updater never
+// writes it.
 func (l linuxSystemdService) Update() error {
-	if l.unprivileged {
-		l.logger.Info("Skipping systemd unit update: the updater is not running as root and the package manages the unit file")
-		return nil
-	}
-
-	if err := l.uninstall(); err != nil {
-		return fmt.Errorf("failed to uninstall old service: %w", err)
-	}
-
-	if err := l.install(); err != nil {
-		return fmt.Errorf("failed to install new service: %w", err)
-	}
-
+	l.logger.Info("Skipping systemd unit update: the package manages the unit file")
 	return nil
 }
 
-// Backup copies the installed unit file so a unit update can be rolled back.
-// When unprivileged the unit is never updated, so there is nothing to back up.
+// Backup does nothing. The unit is never updated, so there is nothing to back up.
 func (l linuxSystemdService) Backup() error {
-	if l.unprivileged {
-		l.logger.Debug("Skipping systemd unit backup: the unit is not updated when the updater is not running as root")
-		return nil
-	}
-
-	if err := file.CopyFileNoOverwrite(l.logger.Named("copy-file"), l.installedServiceFilePath, path.BackupServiceFile(l.installDir)); err != nil {
-		return fmt.Errorf("failed to copy service file: %w", err)
-	}
-
 	return nil
 }
 
-func (l *linuxSystemdService) setNewSvcFile(newFilePath string) {
-	l.newServiceFilePath = newFilePath
-}
+// setNewSvcFile does nothing. The updater never installs a unit file.
+func (l *linuxSystemdService) setNewSvcFile(string) {}
 
 type linuxSysVService struct {
 	// newServiceFilePath is the file path to the new unit file

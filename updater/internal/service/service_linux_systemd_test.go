@@ -23,58 +23,26 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/dynatrace/dynatrace-bindplane-otel-collector/updater/internal/path"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap/zaptest"
 )
 
 // NOTE: These tests must run as root in order to pass
-func TestLinuxSystemdServiceInstall(t *testing.T) {
-	t.Run("Test systemd install + uninstall", func(t *testing.T) {
-		installedServicePath := "/usr/lib/systemd/system/linux-service.service"
-		uninstallSystemdService(t, installedServicePath, "linux-service")
-
-		l := &linuxSystemdService{
-			newServiceFilePath:       filepath.Join("testdata", "linux-service.service"),
-			serviceName:              "linux-service",
-			installedServiceFilePath: installedServicePath,
-			logger:                   zaptest.NewLogger(t),
-		}
-
-		err := l.install()
-		require.NoError(t, err)
-		require.FileExists(t, installedServicePath)
-
-		//We want to check that the service was actually loaded
-		requireSystemdServiceLoadedStatus(t, true)
-
-		err = l.uninstall()
-		require.NoError(t, err)
-		require.NoFileExists(t, installedServicePath)
-
-		//Make sure the service is no longer listed
-		requireSystemdServiceLoadedStatus(t, false)
-	})
-
+func TestLinuxSystemdServiceStartStop(t *testing.T) {
 	t.Run("Test systemd stop + start", func(t *testing.T) {
 		installedServicePath := "/usr/lib/systemd/system/linux-service.service"
 		uninstallSystemdService(t, installedServicePath, "linux-service")
+		installSystemdService(t, installedServicePath)
 
 		l := &linuxSystemdService{
-			newServiceFilePath:       filepath.Join("testdata", "linux-service.service"),
-			serviceName:              "linux-service",
-			installedServiceFilePath: installedServicePath,
-			logger:                   zaptest.NewLogger(t),
+			serviceName: "linux-service",
+			logger:      zaptest.NewLogger(t),
 		}
-
-		err := l.install()
-		require.NoError(t, err)
-		require.FileExists(t, installedServicePath)
 
 		// We want to check that the service was actually loaded
 		requireSystemdServiceLoadedStatus(t, true)
 
-		err = l.Start()
+		err := l.Start()
 		require.NoError(t, err)
 
 		requireSystemdServiceRunningStatus(t, true)
@@ -84,59 +52,9 @@ func TestLinuxSystemdServiceInstall(t *testing.T) {
 
 		requireSystemdServiceRunningStatus(t, false)
 
-		err = l.uninstall()
-		require.NoError(t, err)
-		require.NoFileExists(t, installedServicePath)
+		uninstallSystemdService(t, installedServicePath, "linux-service")
 
 		// Make sure the service is no longer listed
-		requireSystemdServiceLoadedStatus(t, false)
-	})
-
-	t.Run("Test systemd invalid path for input file", func(t *testing.T) {
-		installedServicePath := "/usr/lib/systemd/system/linux-service.service"
-		uninstallSystemdService(t, installedServicePath, "linux-service")
-
-		l := &linuxSystemdService{
-			newServiceFilePath:       filepath.Join("testdata", "does-not-exist.service"),
-			serviceName:              "linux-service",
-			installedServiceFilePath: installedServicePath,
-			logger:                   zaptest.NewLogger(t),
-		}
-
-		err := l.install()
-		require.ErrorContains(t, err, "failed to open input file")
-		requireSystemdServiceLoadedStatus(t, false)
-	})
-
-	t.Run("Test systemd invalid path for output file for install", func(t *testing.T) {
-		installedServicePath := "/usr/lib/systemd/system/dir-does-not-exist/linux-service.service"
-		uninstallSystemdService(t, installedServicePath, "linux-service")
-
-		l := &linuxSystemdService{
-			newServiceFilePath:       filepath.Join("testdata", "linux-service.service"),
-			serviceName:              "linux-service",
-			installedServiceFilePath: installedServicePath,
-			logger:                   zaptest.NewLogger(t),
-		}
-
-		err := l.install()
-		require.ErrorContains(t, err, "failed to open output file")
-		requireSystemdServiceLoadedStatus(t, false)
-	})
-
-	t.Run("Uninstall systemd fails if not installed", func(t *testing.T) {
-		installedServicePath := "/usr/lib/systemd/system/linux-service.service"
-		uninstallSystemdService(t, installedServicePath, "linux-service")
-
-		l := &linuxSystemdService{
-			newServiceFilePath:       filepath.Join("testdata", "linux-service.service"),
-			serviceName:              "linux-service",
-			installedServiceFilePath: installedServicePath,
-			logger:                   zaptest.NewLogger(t),
-		}
-
-		err := l.uninstall()
-		require.ErrorContains(t, err, "failed to disable unit")
 		requireSystemdServiceLoadedStatus(t, false)
 	})
 
@@ -145,10 +63,8 @@ func TestLinuxSystemdServiceInstall(t *testing.T) {
 		uninstallSystemdService(t, installedServicePath, "linux-service")
 
 		l := &linuxSystemdService{
-			newServiceFilePath:       filepath.Join("testdata", "linux-service.service"),
-			serviceName:              "linux-service",
-			installedServiceFilePath: installedServicePath,
-			logger:                   zaptest.NewLogger(t),
+			serviceName: "linux-service",
+			logger:      zaptest.NewLogger(t),
 		}
 
 		err := l.Start()
@@ -160,104 +76,21 @@ func TestLinuxSystemdServiceInstall(t *testing.T) {
 		uninstallSystemdService(t, installedServicePath, "linux-service")
 
 		l := &linuxSystemdService{
-			newServiceFilePath:       filepath.Join("testdata", "linux-service.service"),
-			serviceName:              "linux-service",
-			installedServiceFilePath: installedServicePath,
-			logger:                   zaptest.NewLogger(t),
+			serviceName: "linux-service",
+			logger:      zaptest.NewLogger(t),
 		}
 
 		err := l.Stop()
 		require.ErrorContains(t, err, "running systemctl failed")
 	})
+}
 
-	t.Run("Backup systemd installed service succeeds", func(t *testing.T) {
-		installedServicePath := "/usr/lib/systemd/system/linux-service.service"
-		uninstallSystemdService(t, installedServicePath, "linux-service")
-
-		newServiceFile := filepath.Join("testdata", "linux-service.service")
-		serviceFileContents, err := os.ReadFile(newServiceFile)
-		require.NoError(t, err)
-
-		installDir := t.TempDir()
-		require.NoError(t, os.MkdirAll(path.BackupDir(installDir), 0775))
-
-		d := &linuxSystemdService{
-			newServiceFilePath:       newServiceFile,
-			installedServiceFilePath: installedServicePath,
-			serviceName:              "linux-service",
-			installDir:               installDir,
-			logger:                   zaptest.NewLogger(t),
-		}
-
-		err = d.install()
-		require.NoError(t, err)
-		require.FileExists(t, installedServicePath)
-
-		// We want to check that the service was actually loaded
-		requireSystemdServiceLoadedStatus(t, true)
-
-		err = d.Backup()
-		require.NoError(t, err)
-		require.FileExists(t, path.BackupServiceFile(installDir))
-
-		backupServiceContents, err := os.ReadFile(path.BackupServiceFile(installDir))
-
-		require.Equal(t, serviceFileContents, backupServiceContents)
-		require.NoError(t, d.uninstall())
-	})
-
-	t.Run("Backup systemd installed service fails if not installed", func(t *testing.T) {
-		installedServicePath := "/usr/lib/systemd/system/linux-service.service"
-		uninstallSystemdService(t, installedServicePath, "linux-service")
-
-		newServiceFile := filepath.Join("testdata", "linux-service.service")
-
-		installDir := t.TempDir()
-		require.NoError(t, os.MkdirAll(path.BackupDir(installDir), 0775))
-
-		d := &linuxSystemdService{
-			newServiceFilePath:       newServiceFile,
-			installedServiceFilePath: installedServicePath,
-			serviceName:              "linux-service",
-			installDir:               installDir,
-			logger:                   zaptest.NewLogger(t),
-		}
-
-		err := d.Backup()
-		require.ErrorContains(t, err, "failed to copy service file")
-	})
-
-	t.Run("Backup systemd installed service fails if output file already exists", func(t *testing.T) {
-		installedServicePath := "/usr/lib/systemd/system/linux-service.service"
-		uninstallSystemdService(t, installedServicePath, "linux-service")
-
-		newServiceFile := filepath.Join("testdata", "linux-service.service")
-
-		installDir := t.TempDir()
-		require.NoError(t, os.MkdirAll(path.BackupDir(installDir), 0775))
-
-		d := &linuxSystemdService{
-			newServiceFilePath:       newServiceFile,
-			installedServiceFilePath: installedServicePath,
-			serviceName:              "linux-service",
-			installDir:               installDir,
-			logger:                   zaptest.NewLogger(t),
-		}
-
-		err := d.install()
-		require.NoError(t, err)
-		require.FileExists(t, installedServicePath)
-
-		// We want to check that the service was actually loaded
-		requireSystemdServiceLoadedStatus(t, true)
-
-		// Write the backup file before creating it; Backup should
-		// not ever overwrite an existing file
-		os.WriteFile(path.BackupServiceFile(installDir), []byte("file exists"), 0600)
-
-		err = d.Backup()
-		require.ErrorContains(t, err, "failed to copy service file")
-	})
+// installSystemdService is a helper that installs the test service manually for test setup.
+func installSystemdService(t *testing.T, installedPath string) {
+	content, err := os.ReadFile(filepath.Join("testdata", "linux-service.service"))
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(installedPath, content, 0600))
+	require.NoError(t, exec.Command("systemctl", "daemon-reload").Run())
 }
 
 // uninstallSystemdService is a helper that uninstalls the service manually for test setup, in case it is somehow leftover.

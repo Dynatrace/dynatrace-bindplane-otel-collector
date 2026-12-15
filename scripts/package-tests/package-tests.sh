@@ -103,6 +103,12 @@ FULL_BUILD=false
 if [[ "$PKG_NAME" != *-slim ]]; then
     FULL_BUILD=true
 fi
+# The user a new install runs the service as. The full build runs it as the
+# runtime user by default, and the slim build's package scripts as root.
+DEFAULT_USER="root"
+if [[ "$FULL_BUILD" == "true" ]]; then
+    DEFAULT_USER="$RUNTIME_USER"
+fi
 # The package scripts source this file; it belongs to the user, not the package.
 if [[ "$pkg_type" == "rpm" ]]; then
     OVERRIDE_FILE="/etc/sysconfig/$PKG_NAME"
@@ -139,11 +145,28 @@ start_container() {
     podman run --name "$container_name" --arch "$ARCH" --privileged -v /sys/fs/cgroup:/sys/fs/cgroup:ro -d "$image_name"
 }
 
+# get_service_user prints the user that systemd runs the service as. systemd
+# runs a service without User= as root.
+get_service_user() {
+    local user
+    user="$( $container_exec systemctl show -p User --value "$SERVICE_NAME" )"
+    echo "${user:-root}"
+}
+
 # check_installed checks the files, owners and modes that the package and its
-# postinstall.sh leave behind.
+# postinstall.sh leave behind, and that the service runs as user $1.
 check_installed() {
+    local want_user="$1"
     echo "Checking $BINARY ..."
     $container_exec "$BINARY" --version
+
+    echo "Checking $SERVICE_NAME service user ..."
+    local service_user
+    service_user="$( get_service_user )"
+    if [[ "$service_user" != "$want_user" ]]; then
+        echo "$SERVICE_NAME service: expected user $want_user, got $service_user" >&2
+        exit 1
+    fi
 
     echo "Checking $RUNTIME_USER user ..."
     local group shell
@@ -176,7 +199,13 @@ check_installed() {
     assert_stat "$container_name" "$HOME_DIR/storage" "$OWNER 750"
     assert_stat "$container_name" "$HOME_DIR/log" "$OWNER 750"
     assert_stat "$container_name" "$HOME_DIR/log/collector.log" "$OWNER -"
-    assert_stat "$container_name" "$HOME_DIR/updater" "root:root 755"
+    # A root install leaves the updater owned by root, an unprivileged one by
+    # the runtime user.
+    local updater_owner="$OWNER"
+    if [[ "$want_user" == "root" ]]; then
+        updater_owner="root:root"
+    fi
+    assert_stat "$container_name" "$HOME_DIR/updater" "$updater_owner 755"
     if [[ "$FULL_BUILD" == "true" ]]; then
         assert_stat "$container_name" "$HOME_DIR/plugins" "$OWNER 750"
         local plugin
@@ -314,7 +343,7 @@ uninstall() {
 echo "=== Scenario: install ==="
 start_container
 install_pkg "$container_name" "$PKG_PATH"
-check_installed
+check_installed "$DEFAULT_USER"
 check_service_stopped
 check_service_runs
 seed_user_files
@@ -338,6 +367,8 @@ config_sum="$( file_sum "$container_name" "$HOME_DIR/config.yaml" )"
 logging_sum="$( file_sum "$container_name" "$HOME_DIR/logging.yaml" )"
 binary_sum="$( file_sum "$container_name" "$BINARY" )"
 old_pid="$( $container_exec systemctl show -p MainPID --value "$SERVICE_NAME" )"
+# An upgrade keeps the user the service runs as.
+old_user="$( get_service_user )"
 
 upgrade_pkg "$container_name" "$PKG_PATH"
 
@@ -367,7 +398,7 @@ if [[ "$( file_sum "$container_name" "$BINARY" )" == "$binary_sum" ]]; then
 fi
 echo "$BINARY replaced"
 check_user_files
-check_installed
+check_installed "$old_user"
 # manager.yaml switches the collector to managed (OpAMP) mode, which the
 # placeholder cannot serve, so restart in standalone mode like the
 # Bindplane collector's package tests and seed it again for the uninstall.
