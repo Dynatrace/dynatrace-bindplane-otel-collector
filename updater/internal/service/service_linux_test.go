@@ -311,8 +311,12 @@ func TestSudoersMatchesUpdaterCommands(t *testing.T) {
 	content, err := os.ReadFile(filepath.Join("..", "..", "..", "scripts", "package", "postinstall.sh"))
 	require.NoError(t, err)
 	// goreleaser renders the package scripts (nfpms templated_scripts); the
-	// project name is the service name.
+	// project name is the service name. Replacing it renders the drop-in as
+	// goreleaser does only while the script uses no template syntax other
+	// than the project name and the service description.
 	script := strings.ReplaceAll(string(content), "{{.ProjectName}}", strings.TrimSuffix(packagedServiceName, ".service"))
+	require.NotContains(t, strings.ReplaceAll(script, "{{.Var.display_name}}", ""), "{{",
+		"postinstall.sh may use no template syntax but {{.ProjectName}} and {{.Var.display_name}}")
 
 	expected := []string{
 		`# Sudoers drop-in for the Dynatrace Bindplane Distribution of OpenTelemetry Collector.`,
