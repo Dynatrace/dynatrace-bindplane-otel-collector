@@ -14,35 +14,69 @@ resources:
         - name: github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver
           version: '*'
           metrics:
-            - name: promhttp_metric_handler_errors_total
-              type: sum
+            - name: http.client.request.body.size
+              type: histogram
               temporality: delta
-              monotonic: true
               datapoints:
                 - attributes:
-                    cause: encoding
-                - attributes:
-                    cause: gathering
-            - name: scrape_duration_seconds
-              type: gauge
-              unit: s
-            - name: scrape_samples_post_metric_relabeling
-              type: gauge
-            - name: scrape_samples_scraped
-              type: gauge
-            - name: scrape_series_added
-              type: gauge
-            - name: up
-              type: gauge
-            - name: otelcol_cumulativetodelta_datapoints
-              type: sum
+                    http.request.method: POST
+                    http.response.status_code: "200"
+                    network.protocol.name: http
+                    network.protocol.version: "1.1"
+                    server.address: '*'
+                    server.port: '*'
+                    url.scheme: http
+            - name: http.client.request.duration
+              type: histogram
               temporality: delta
-              monotonic: true
               datapoints:
                 - attributes:
-                    metric_type: histogram
+                    http.request.method: POST
+                    http.response.status_code: "200"
+                    network.protocol.name: http
+                    network.protocol.version: "1.1"
+                    server.address: '*'
+                    server.port: '*'
+                    url.scheme: http
+            - name: http.server.request.body.size
+              type: histogram
+              temporality: delta
+              datapoints:
                 - attributes:
-                    metric_type: sum
+                    http.request.method: GET
+                    http.response.status_code: "200"
+                    http.route: /
+                    network.protocol.name: http
+                    network.protocol.version: "1.1"
+                    server.address: '*'
+                    server.port: '*'
+                    url.scheme: http
+            - name: http.server.request.duration
+              type: histogram
+              temporality: delta
+              datapoints:
+                - attributes:
+                    http.request.method: GET
+                    http.response.status_code: "200"
+                    http.route: /
+                    network.protocol.name: http
+                    network.protocol.version: "1.1"
+                    server.address: '*'
+                    server.port: '*'
+                    url.scheme: http
+            - name: http.server.response.body.size
+              type: histogram
+              temporality: delta
+              datapoints:
+                - attributes:
+                    http.request.method: GET
+                    http.response.status_code: "200"
+                    http.route: /
+                    network.protocol.name: http
+                    network.protocol.version: "1.1"
+                    server.address: '*'
+                    server.port: '*'
+                    url.scheme: http
             - name: otelcol_cumulativetodelta_datapoints_dropped
               type: sum
               temporality: delta
@@ -114,6 +148,24 @@ resources:
                     server.address: '*'
                     server.port: '*'
                     url.path: /v1/metrics
+            - name: otelcol_process_cpu_seconds
+              type: sum
+              temporality: delta
+              monotonic: true
+            - name: otelcol_process_memory_rss
+              type: gauge
+            - name: otelcol_process_runtime_heap_alloc_bytes
+              type: gauge
+            - name: otelcol_process_runtime_total_alloc_bytes
+              type: sum
+              temporality: delta
+              monotonic: true
+            - name: otelcol_process_runtime_total_sys_memory_bytes
+              type: gauge
+            - name: otelcol_process_uptime
+              type: sum
+              temporality: delta
+              monotonic: true
             - name: otelcol_processor_incoming_items
               type: sum
               temporality: delta
@@ -188,24 +240,15 @@ resources:
                 - attributes:
                     receiver: prometheus/collector-self
                     transport: http
-            - name: otelcol_process_cpu_seconds
+            - name: promhttp_metric_handler_errors_total
               type: sum
               temporality: delta
               monotonic: true
-            - name: otelcol_process_memory_rss
-              type: gauge
-            - name: otelcol_process_runtime_heap_alloc_bytes
-              type: gauge
-            - name: otelcol_process_runtime_total_alloc_bytes
-              type: sum
-              temporality: delta
-              monotonic: true
-            - name: otelcol_process_runtime_total_sys_memory_bytes
-              type: gauge
-            - name: otelcol_process_uptime
-              type: sum
-              temporality: delta
-              monotonic: true
+              datapoints:
+                - attributes:
+                    cause: encoding
+                - attributes:
+                    cause: gathering
             - name: rpc.server.call.duration
               type: histogram
               temporality: delta
@@ -214,27 +257,14 @@ resources:
                     rpc.method: opentelemetry.proto.collector.metrics.v1.MetricsService/Export
                     rpc.response.status_code: OK
                     rpc.system.name: grpc
-            - name: http.client.request.body.size
-              type: histogram
-              temporality: delta
-              datapoints:
-                - attributes:
-                    http.request.method: POST
-                    http.response.status_code: "200"
-                    network.protocol.name: http
-                    network.protocol.version: "1.1"
-                    server.address: '*'
-                    server.port: '*'
-                    url.scheme: http
-            - name: http.client.request.duration
-              type: histogram
-              temporality: delta
-              datapoints:
-                - attributes:
-                    http.request.method: POST
-                    http.response.status_code: "200"
-                    network.protocol.name: http
-                    network.protocol.version: "1.1"
-                    server.address: '*'
-                    server.port: '*'
-                    url.scheme: http
+            - name: scrape_duration_seconds
+              type: gauge
+              unit: s
+            - name: scrape_samples_post_metric_relabeling
+              type: gauge
+            - name: scrape_samples_scraped
+              type: gauge
+            - name: scrape_series_added
+              type: gauge
+            - name: up
+              type: gauge
