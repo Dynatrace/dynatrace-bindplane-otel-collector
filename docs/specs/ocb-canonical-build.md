@@ -121,5 +121,5 @@ Future work:
 
 - **v2 migrated.** DBDOT v2 still exists on its own branch. Eventually we'll want to migrate it over to this branch. Will have separate manifests for v2 and v2-aix builds.
 - **v2 release wiring.** `make agent-v2` / `agent-v2-aix` do not exist and v2 is not a part of CI or the release flow; v2 artifacts are not produced by the release flow.
-- **Dependabot.** Currently bumps `go.mod` files; needs to also bump versions inside `manifest.yaml`, which is now the source of truth for component versions.
+- **Renovate.** Currently bumps `go.mod` files; needs to also bump versions inside `manifest.yaml`, which is now the source of truth for component versions.
 - **Docker image.** `docker/` references the compiled binary path; the `dist/collector_*` naming hasn't changed, but the end-to-end image build hasn't been re-verified.

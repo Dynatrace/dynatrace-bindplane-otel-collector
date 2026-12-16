@@ -14,7 +14,6 @@ env:
 
 jobs:
   build_linux:
-    if: github.actor != 'dependabot[bot]'
     runs-on:
       group: bindplane-large
       labels: ubuntu-latest-4-cores
@@ -39,7 +38,6 @@ jobs:
       - name: Scan Third Party Dependency Licenses
         run: lichen --config=./license.yaml $(find dist/collector_* dist/updater_*)
   build_darwin:
-    if: github.actor != 'dependabot[bot]'
     runs-on: macos-14
     steps:
       - name: Checkout Sources
@@ -62,7 +60,6 @@ jobs:
       - name: Scan Third Party Dependency Licenses
         run: lichen --config=./license.yaml $(find dist/collector_* dist/updater_*)
   build_windows:
-    if: github.actor != 'dependabot[bot]'
     runs-on:
       group: bindplane-large
       labels: ubuntu-latest-4-cores
@@ -89,7 +86,6 @@ jobs:
   # No license scan for AIX: lichen can't read XCOFF binaries, and
   # check-aix-manifest keeps AIX components a subset of the scanned main build.
   build_aix:
-    if: github.actor != 'dependabot[bot]'
     runs-on:
       group: bindplane-large
       labels: ubuntu-latest-4-cores

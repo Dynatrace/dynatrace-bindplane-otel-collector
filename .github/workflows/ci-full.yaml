@@ -37,11 +37,8 @@ permissions:
 jobs:
   ci:
     name: CI - DBDOT
-    # Dependabot PRs get no access to the private Go modules secret, so the
-    # full build is skipped for them, as in checks.yml/tests.yml.
-    # PRs from forks also lack the secret and fail here. Not handled since
-    # the repo gets (almost) no fork PRs.
-    if: github.actor != 'dependabot[bot]'
+    # PRs from forks lack the private Go modules secret and fail here. Not
+    # handled since the repo gets (almost) no fork PRs.
     uses: ./.github/workflows/base-ci.yaml
     with:
       distro: full

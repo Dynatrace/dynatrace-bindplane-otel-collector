@@ -37,9 +37,6 @@ permissions:
 jobs:
   ci:
     name: CI - DBDOT slim
-    # Dependabot PRs get no access to the private Go modules secret, so the
-    # slim build is skipped for them, as in ci-full.yaml.
-    if: github.actor != 'dependabot[bot]'
     uses: ./.github/workflows/base-ci.yaml
     with:
       distro: slim

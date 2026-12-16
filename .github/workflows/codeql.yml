@@ -15,7 +15,6 @@ permissions:
 jobs:
   analyze:
     name: Analyze ${{ matrix.language }}
-    if: github.actor != 'dependabot[bot]'
     runs-on:
       group: bindplane-large
       labels: ubuntu-latest-8-cores
