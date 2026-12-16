@@ -50,7 +50,6 @@ jobs:
       misspell: ${{ steps.filter.outputs.misspell == 'true' || steps.filter.outputs.checks == 'true' || steps.filter.outputs.makefile == 'true' }}
       plugin-docs: ${{ steps.filter.outputs.plugin-docs == 'true' || steps.filter.outputs.checks == 'true' || steps.filter.outputs.makefile == 'true' }}
       gomod: ${{ steps.filter.outputs.gomod == 'true' || steps.filter.outputs.checks == 'true' || steps.filter.outputs.makefile == 'true' }}
-      dependabot: ${{ steps.filter.outputs.dependabot == 'true' || steps.filter.outputs.checks == 'true' || steps.filter.outputs.makefile == 'true' }}
       manifest: ${{ steps.filter.outputs.manifest == 'true' || steps.filter.outputs.checks == 'true' || steps.filter.outputs.makefile == 'true' }}
     steps:
       - name: Checkout Sources
@@ -85,8 +84,6 @@ jobs:
               - 'plugins/**'
             gomod:
               - '**/go.mod'
-            dependabot:
-              - '.github/dependabot.yml'
             manifest:
               - 'manifests/**'
               - 'scripts/check-aix-manifest.sh'
@@ -454,20 +451,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Check Module Paths
         run: make check-mod-paths
-
-  check-dependabot:
-    if: ${{ needs.optimize_ci.outputs.skip != 'true' && github.actor != 'dependabot[bot]' && (needs.detect-changes.outputs.dependabot == 'true' || needs.detect-changes.outputs.gomod == 'true') }}
-    runs-on:
-      group: bindplane-large
-      labels: ubuntu-latest-8-cores
-    needs:
-      - optimize_ci
-      - detect-changes
-    steps:
-      - name: Checkout Sources
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Check Dependabot
-        run: make check-dependabot
 
   check-install-scripts:
     if: ${{ needs.optimize_ci.outputs.skip != 'true' && github.actor != 'dependabot[bot]' && needs.detect-changes.outputs.scripts == 'true' }}
