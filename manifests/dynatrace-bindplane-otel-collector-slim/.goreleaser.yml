@@ -8,6 +8,11 @@ partial:
 
 project_name: dynatrace-bindplane-otel-collector-slim
 
+# Values for the package scripts, which goreleaser renders as templates (see
+# templated_scripts in nfpms).
+variables:
+  display_name: Dynatrace Bindplane Distribution of OpenTelemetry Collector (slim)
+
 # Releases the slim build: archives, Linux packages, SBOMs, container images,
 # checksums and their signatures. Mirrors the layout of the OpenTelemetry
 # Collector Releases configs and the Dynatrace OTel Collector config, with two
@@ -201,11 +206,14 @@ nfpms:
           mode: 0750
           owner: root
           group: root
-    scripts:
-      preinstall: ./manifests/dynatrace-bindplane-otel-collector-slim/package/preinstall.sh
-      postinstall: ./manifests/dynatrace-bindplane-otel-collector-slim/package/postinstall.sh
-      preremove: ./manifests/dynatrace-bindplane-otel-collector-slim/package/preremove.sh
-      postremove: ./manifests/dynatrace-bindplane-otel-collector-slim/package/postremove.sh
+    # The full build's package scripts, rendered as templates:
+    # {{.ProjectName}} is the package, service and binary name and
+    # {{.Var.display_name}} the service description.
+    templated_scripts:
+      preinstall: ./scripts/package/preinstall.sh
+      postinstall: ./scripts/package/postinstall.sh
+      preremove: ./scripts/package/preremove.sh
+      postremove: ./scripts/package/postremove.sh
 
 # https://goreleaser.com/customization/sbom/
 # One CycloneDX SBOM per collector binary, like the Dynatrace OTel Collector. The

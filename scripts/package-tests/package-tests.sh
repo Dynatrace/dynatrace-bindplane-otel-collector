@@ -103,12 +103,9 @@ FULL_BUILD=false
 if [[ "$PKG_NAME" != *-slim ]]; then
     FULL_BUILD=true
 fi
-# The user a new install runs the service as. The full build runs it as the
-# runtime user by default, and the slim build's package scripts as root.
-DEFAULT_USER="root"
-if [[ "$FULL_BUILD" == "true" ]]; then
-    DEFAULT_USER="$RUNTIME_USER"
-fi
+# The user a new install runs the service as. Both builds share the package
+# scripts, which run it as the runtime user by default.
+DEFAULT_USER="$RUNTIME_USER"
 # The package scripts source this file; it belongs to the user, not the package.
 if [[ "$pkg_type" == "rpm" ]]; then
     OVERRIDE_FILE="/etc/sysconfig/$PKG_NAME"
