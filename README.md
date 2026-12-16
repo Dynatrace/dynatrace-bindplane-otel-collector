@@ -226,6 +226,12 @@ By default the following feature gates are enabled in DBDOT:
 - exporter.prometheusremotewritexporter.enableSendingRW2
 - connector.spanmetrics.includeCollectorInstanceID
 
+The following feature gates are disabled by default in DBDOT, although upstream enables them. Each keeps the previous telemetry for one more release, and DBDOT stops disabling them in the release listed. To get the upstream behavior now, enable the gate:
+
+- exporter.prometheus.DisableResourceToTelemetryConversion (until v1.7.0)
+- receiver.prometheus.UseTargetUrlForServerAddress (until v1.7.0)
+- receiver.prometheus_remote_write.disableJobSplit (until v1.7.0)
+
 ## Connecting to Bindplane Telemetry Pipeline with OpAMP
 
 Bindplane is designed to be OpenTelemetry-first, with OpenTelemetry as its core framework, to create a unified toolset with data ownership. By providing a centralized management plane, it simplifies the development, implementation, management, and configuration of OpenTelemetry.
