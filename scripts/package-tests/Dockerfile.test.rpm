@@ -4,6 +4,6 @@ FROM rockylinux/rockylinux:10.3@sha256:d24beedc58f79b9e0e9289fedaa4fcbcbe692b143
 
 ENV container=docker
 
-RUN dnf install -y initscripts
+RUN dnf install -y initscripts sudo
 
 CMD ["/usr/sbin/init"]

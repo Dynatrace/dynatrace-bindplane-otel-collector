@@ -21,8 +21,8 @@
 #
 # Scenarios, each in a fresh container and ending with an uninstall:
 #   install: installs the package and checks the installed files, their owner
-#            and mode, the dbdot (system) user and the service, which must
-#            stay up without restarts.
+#            and mode, the sudoers drop-in, the dbdot (system) user and the
+#            service, which must stay up without restarts.
 #   upgrade: only with UPGRADE_FROM_PATH. Installs that released package,
 #            starts it and edits the user files, upgrades to the package under
 #            test and checks that the edits survived and the service runs.
@@ -206,6 +206,22 @@ check_installed() {
         updater_owner="root:root"
     fi
     assert_stat "$container_name" "$HOME_DIR/updater" "$updater_owner 755"
+    # An unprivileged install has a sudoers drop-in that lets the runtime user
+    # stop and start the service, which the updater does. sudo -l only asks
+    # whether the command is allowed. A root install has no drop-in.
+    local sudoers_file="/etc/sudoers.d/$PKG_NAME"
+    if [[ "$want_user" == "root" ]]; then
+        assert_absent "$container_name" "$sudoers_file"
+    else
+        assert_stat "$container_name" "$sudoers_file" "root:root 440"
+        local action
+        for action in stop start; do
+            if ! $container_exec runuser -u "$RUNTIME_USER" -- sudo -n -l /usr/bin/systemctl "$action" "$SERVICE_NAME.service"; then
+                echo "$RUNTIME_USER user: sudo does not allow /usr/bin/systemctl $action $SERVICE_NAME.service" >&2
+                exit 1
+            fi
+        done
+    fi
     if [[ "$FULL_BUILD" == "true" ]]; then
         assert_stat "$container_name" "$HOME_DIR/plugins" "$OWNER 750"
         local plugin
@@ -329,7 +345,8 @@ uninstall() {
         "$HOME_DIR/updater" "$HOME_DIR/plugins" \
         "/usr/lib/systemd/system/$SERVICE_NAME.service" \
         "/etc/systemd/system/$SERVICE_NAME.service.d" \
-        "/etc/init.d/$SERVICE_NAME" "/usr/share/$PKG_NAME"; do
+        "/etc/init.d/$SERVICE_NAME" "/usr/share/$PKG_NAME" \
+        "/etc/sudoers.d/$PKG_NAME"; do
         assert_absent "$container_name" "$path"
     done
 
