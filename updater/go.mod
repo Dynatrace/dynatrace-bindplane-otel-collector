@@ -14,7 +14,7 @@ require (
 require go.yaml.in/yaml/v3 v3.0.6 // indirect
 
 require (
-	github.com/dynatrace/dynatrace-bindplane-otel-collector/extension/opampconnectionextension v1.5.1
+	github.com/dynatrace/dynatrace-bindplane-otel-collector/extension/opampconnectionextension v1.6.0
 	github.com/stretchr/objx v0.8.0 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
