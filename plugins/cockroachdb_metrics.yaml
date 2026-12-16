@@ -243,11 +243,13 @@ template: |
         - include: ^capacity_(?P<state>used|reserved|available)$$
           match_type: regexp
           action: combine
+          aggregation_type: sum
           new_name: "crdb.capacity.usage"
         # Combine several dml query counts into one
         - include: ^sql_(?P<command>insert|delete|update|select)_count$$
           match_type: regexp
           action: combine
+          aggregation_type: sum
           new_name: "crdb.sql.dml.query.count"
 
     transform/cockroachdb:

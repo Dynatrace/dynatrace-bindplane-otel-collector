@@ -105,10 +105,12 @@ template: |
         - include: '^couchbase\.bucket\.error\.oom\.count\.(?P<error_type>unrecoverable|recoverable)$$'
           match_type: regexp
           action: combine
+          aggregation_type: sum
           new_name: "couchbase.bucket.error.oom.count"
         - include: '^couchbase\.bucket\.memory\.usage\.(?P<state>free|used)$$'
           match_type: regexp
           action: combine
+          aggregation_type: sum
           new_name: "couchbase.bucket.memory.usage"
         # Aggregate "result" label on operation count to keep label sets consistent across the metric datapoints
         - include: 'couchbase.bucket.operation.count'
