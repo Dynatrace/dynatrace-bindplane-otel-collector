@@ -4,10 +4,10 @@ go 1.26.11
 
 require (
 	github.com/dynatrace/dynatrace-bindplane-otel-collector/pkg/report v1.5.1
-	github.com/dynatrace/dynatrace-bindplane-otel-contrib/extension/pebbleextension v1.5.0
-	github.com/dynatrace/dynatrace-bindplane-otel-contrib/pkg/measurements v1.5.0
-	github.com/dynatrace/dynatrace-bindplane-otel-contrib/pkg/osinfo v1.5.0
-	github.com/dynatrace/dynatrace-bindplane-otel-contrib/processor/topologyprocessor v1.5.0
+	github.com/dynatrace/dynatrace-bindplane-otel-contrib/extension/pebbleextension v1.6.0
+	github.com/dynatrace/dynatrace-bindplane-otel-contrib/pkg/measurements v1.6.0
+	github.com/dynatrace/dynatrace-bindplane-otel-contrib/pkg/osinfo v1.6.0
+	github.com/dynatrace/dynatrace-bindplane-otel-contrib/processor/topologyprocessor v1.6.0
 	github.com/golang/snappy v1.0.0
 	github.com/google/uuid v1.6.0
 	github.com/oklog/ulid/v2 v2.1.2
@@ -115,7 +115,7 @@ require (
 	github.com/distribution/reference v0.6.0 // indirect
 	github.com/docker/go-connections v0.8.2 // indirect
 	github.com/docker/go-units v0.5.0 // indirect
-	github.com/dynatrace/dynatrace-bindplane-otel-contrib/pkg/snapshot v1.5.0 // indirect
+	github.com/dynatrace/dynatrace-bindplane-otel-contrib/pkg/snapshot v1.6.0 // indirect
 	github.com/ebitengine/purego v0.11.3 // indirect
 	github.com/edsrzf/mmap-go v1.2.1-0.20241212181136-fad1cd13edbd // indirect
 	github.com/elastic/lunes v0.2.2 // indirect
@@ -336,7 +336,7 @@ require (
 	go.opentelemetry.io/collector/pipeline v1.73.0 // indirect
 	go.opentelemetry.io/collector/pipeline/xpipeline v0.167.0 // indirect
 	go.opentelemetry.io/collector/processor v1.73.0 // indirect
-	go.opentelemetry.io/collector/processor/processorhelper v0.166.0 // indirect
+	go.opentelemetry.io/collector/processor/processorhelper v0.167.0 // indirect
 	go.opentelemetry.io/collector/processor/processortest v0.167.0 // indirect
 	go.opentelemetry.io/collector/processor/xprocessor v0.167.0 // indirect
 	go.opentelemetry.io/collector/receiver/receiverhelper v0.167.0 // indirect

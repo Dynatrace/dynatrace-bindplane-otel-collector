@@ -3,7 +3,7 @@ module github.com/dynatrace/dynatrace-bindplane-otel-collector/pkg/report
 go 1.26.11
 
 require (
-	github.com/dynatrace/dynatrace-bindplane-otel-contrib/pkg/snapshot v1.5.0
+	github.com/dynatrace/dynatrace-bindplane-otel-contrib/pkg/snapshot v1.6.0
 	github.com/stretchr/testify v1.12.1
 	go.opentelemetry.io/collector/pdata v1.73.0
 	gopkg.in/yaml.v3 v3.0.1
