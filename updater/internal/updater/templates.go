@@ -15,31 +15,7 @@
 // Package updater provides templates for service files.
 package updater
 
-// Service file templates, rendered with text/template by generateLinuxServiceFiles.
-const systemdServiceTemplate = `[Unit]
-Description={{.Description}}
-After=network.target
-StartLimitIntervalSec=120
-StartLimitBurst=5
-[Service]
-Type=simple
-User=root
-Group={{.Group}}
-Environment=PATH=/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
-Environment=BINDPLANE_COLLECTOR_HOME={{.InstallDir}}
-Environment=BINDPLANE_COLLECTOR_STORAGE={{.InstallDir}}/storage
-WorkingDirectory={{.InstallDir}}
-ExecStart={{.InstallDir}}/{{.Name}} --config config.yaml
-LimitNOFILE=65000
-SuccessExitStatus=0
-TimeoutSec=20
-StandardOutput=journal
-Restart=on-failure
-RestartSec=5s
-KillMode=process
-[Install]
-WantedBy=multi-user.target`
-
+// The SysV init script template, rendered with text/template by generateInitScript.
 const initScriptTemplate = `#!/bin/sh
 # {{.Name}} daemon
 # chkconfig: 2345 99 05

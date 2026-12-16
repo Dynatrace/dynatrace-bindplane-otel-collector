@@ -45,7 +45,7 @@ remove_created_aix_user() {
   if [ "$created_aix_user" = true ]; then rmuser -p "$COLLECTOR_USER" > /dev/null 2>&1; fi
 }
 trap remove_created_aix_user EXIT
-PREREQS="curl printf $SVC_PRE sed uname cut"
+PREREQS="curl printf $SVC_PRE sed uname cut runuser"
 if [ "$OS_TYPE" = "AIX" ]; then
   # AIX has no curl without the Toolbox, so base Perl can download instead. It installs from a tar.gz.
   PREREQS="curl|perl printf $SVC_PRE sed uname cut tr tar gunzip awk"
@@ -407,6 +407,14 @@ set_build()
     error_exit "$LINENO" "Only the full build is available on AIX"
   fi
 
+  # The systemd unit and the User= drop-in the package writes. The unit runs the
+  # collector as DBDOT_USER, and root installs add the drop-in. Releases that ran
+  # the collector as root by default wrote User=root in the unit, and the drop-in
+  # for other users. The package keeps an existing install running as the user
+  # in the drop-in when there is one, or else the user in the unit.
+  SYSTEMD_UNIT_PATH="/usr/lib/systemd/system/${PACKAGE_NAME}.service"
+  SYSTEMD_USER_DROPIN_PATH="/etc/systemd/system/${PACKAGE_NAME}.service.d/10-package-customizations-username.conf"
+
   # Reads optional package overrides. Users should deploy the override
   # file before installing DBDOT for the first time. The override should
   # not be modified unless uninstalling and re-installing.
@@ -421,6 +429,10 @@ set_build()
   # Allow configurable runtime user/group (used for permissions and manager.yaml)
   : "${DBDOT_USER:=dbdot}"
   : "${DBDOT_GROUP:=dbdot}"
+
+  # Whether or not the collector runs as an unprivileged user. When unset, the
+  # package runs a new install as DBDOT_USER and keeps the user of an existing
+  # install.
 
   COLLECTOR_USER="${DBDOT_USER}"
   COLLECTOR_GROUP="${DBDOT_GROUP}"
@@ -753,6 +765,7 @@ check_prereqs()
   os_arch_check
   package_type_check
   dependencies_check
+  unprivileged_check
   user_check
   success "Prerequisite check complete!"
   decrease_indent
@@ -932,6 +945,45 @@ resolve_alternate_cmd()
       HTTP_CLIENT="$2"
       ;;
   esac
+}
+
+# This warns when the collector will run as an unprivileged user but sudo is
+# missing. The updater needs sudo to stop and start the service, so remote
+# updates would fail. When DBDOT_UNPRIVILEGED is unset, the collector runs as
+# DBDOT_USER, unless the package keeps an existing root install running as
+# root.
+unprivileged_check()
+{
+  # Only the full build's package runs the collector as an unprivileged user
+  # with a sudoers drop-in. The slim package still runs it as root.
+  if [ "$build" != "full" ] || [ "$SVC_PRE" != "systemctl" ]; then
+    return 0
+  fi
+  case "$DBDOT_UNPRIVILEGED" in
+    true) ;;
+    "")
+      if [ -f "$SYSTEMD_UNIT_PATH" ]; then
+        user_file="$SYSTEMD_UNIT_PATH"
+        if [ -f "$SYSTEMD_USER_DROPIN_PATH" ]; then
+          user_file="$SYSTEMD_USER_DROPIN_PATH"
+        fi
+        installed_user=$(sed -n 's/^[[:space:]]*User[[:space:]]*=[[:space:]]*//p' "$user_file" | sed 's/[[:space:]]*$//' | tail -n 1)
+        # systemd runs a service without User= as root.
+        if [ -z "$installed_user" ] || [ "$installed_user" = "root" ]; then
+          return 0
+        fi
+      fi
+      ;;
+    *)
+      return 0
+      ;;
+  esac
+
+  info "The collector runs as $COLLECTOR_USER, checking for sudo..."
+  if ! command -v sudo >/dev/null 2>&1 || ! command -v visudo >/dev/null 2>&1; then
+    warn "sudo is not installed. The collector will run, but remote updates will fail until sudo is installed and the collector is reinstalled or upgraded."
+  fi
+  succeeded
 }
 
 # This will check if the required collector user exists when DBDOT_SKIP_RUNTIME_USER_CREATION is set to true.
@@ -2135,18 +2187,35 @@ create_manager_yml()
 {
   manager_yml_path="$1"
   if [ ! -f "$manager_yml_path" ]; then
-    # Note here: We create the file and change permissions of the file here BEFORE writing info to it
-    # We do this because the file may contain a secret key, so we want 0 window when the
-    # file is readable by anyone other than the agent & root
-    command printf '' >> "$manager_yml_path"
+    # AIX has no runuser. SRC runs the collector as root there, and the
+    # collector user is a locked account nothing runs as, so no unprivileged
+    # user can plant a link. Root creates the file and limits it to the agent
+    # & root before writing to it, since it may contain a secret key.
+    if [ "$OS_TYPE" = "AIX" ]; then
+      command printf '' >> "$manager_yml_path"
 
-    chgrp "$COLLECTOR_GROUP" "$manager_yml_path"
-    chown "$COLLECTOR_USER" "$manager_yml_path"
-    chmod 0640 "$manager_yml_path"
+      chgrp "$COLLECTOR_GROUP" "$manager_yml_path"
+      chown "$COLLECTOR_USER" "$manager_yml_path"
+      chmod 0640 "$manager_yml_path"
 
-    command printf 'endpoint: "%s"\n' "$OPAMP_ENDPOINT" > "$manager_yml_path"
-    [ -n "$OPAMP_LABELS" ] && command printf 'labels: "%s"\n' "$OPAMP_LABELS" >> "$manager_yml_path"
-    [ -n "$OPAMP_SECRET_KEY" ] && command printf 'secret_key: "%s"\n' "$OPAMP_SECRET_KEY" >> "$manager_yml_path"
+      command printf 'endpoint: "%s"\n' "$OPAMP_ENDPOINT" > "$manager_yml_path"
+      [ -n "$OPAMP_LABELS" ] && command printf 'labels: "%s"\n' "$OPAMP_LABELS" >> "$manager_yml_path"
+      [ -n "$OPAMP_SECRET_KEY" ] && command printf 'secret_key: "%s"\n' "$OPAMP_SECRET_KEY" >> "$manager_yml_path"
+      return 0
+    fi
+
+    # The collector user owns the install directory and can replace
+    # manager.yaml with a symbolic link, which root would follow. So the file
+    # is written as that user, and a link only reaches files the user could
+    # already change. The file may contain a secret key, so the umask keeps it
+    # from being readable by anyone other than the agent & root from the
+    # moment it is created. The contents go through stdin so the secret key
+    # isn't in any process's arguments.
+    {
+      command printf 'endpoint: "%s"\n' "$OPAMP_ENDPOINT"
+      [ -n "$OPAMP_LABELS" ] && command printf 'labels: "%s"\n' "$OPAMP_LABELS"
+      [ -n "$OPAMP_SECRET_KEY" ] && command printf 'secret_key: "%s"\n' "$OPAMP_SECRET_KEY"
+    } | runuser -u "$COLLECTOR_USER" -g "$COLLECTOR_GROUP" -- sh -c 'umask 027 && cat > "$1"' sh "$manager_yml_path"
   fi
 }
 

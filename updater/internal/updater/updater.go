@@ -41,13 +41,15 @@ import (
 
 // Updater is a struct that can be used to perform a collector update
 type Updater struct {
-	installDir               string
-	installer                install.Installer
-	svc                      service.Service
-	rollbacker               rollback.Rollbacker
-	monitor                  state.Monitor
-	logger                   *zap.Logger
-	installedSystemdUnitPath string
+	installDir string
+	installer  install.Installer
+	svc        service.Service
+	rollbacker rollback.Rollbacker
+	monitor    state.Monitor
+	logger     *zap.Logger
+	// unprivileged is true when the updater runs as a non-root user. Only read
+	// on Linux, where only a root updater generates the init script.
+	unprivileged bool
 }
 
 // NewUpdater creates a new updater which can be used to update the installation based at
@@ -60,82 +62,41 @@ func NewUpdater(logger *zap.Logger, installDir string) (*Updater, error) {
 
 	svc := service.NewService(logger, installDir)
 	return &Updater{
-		installDir:               installDir,
-		installer:                install.NewInstaller(logger, installDir, svc),
-		svc:                      svc,
-		rollbacker:               rollback.NewRollbacker(logger, installDir),
-		monitor:                  monitor,
-		logger:                   logger,
-		installedSystemdUnitPath: path.SystemdFilePath,
+		installDir: installDir,
+		installer:  install.NewInstaller(logger, installDir, svc),
+		svc:        svc,
+		rollbacker: rollback.NewRollbacker(logger, installDir),
+		monitor:    monitor,
+		logger:     logger,
+		// Only read on Linux. On Windows, os.Getuid returns -1.
+		unprivileged: os.Getuid() != 0,
 	}, nil
 }
 
-// readGroupFromSystemdFile reads the systemd unit file and extracts the Group value.
-func (u *Updater) readGroupFromSystemdFile() (string, error) {
-	// #nosec G304 - systemdUnitFilePath is not user configurable, and comes
-	// from path.SystemdFilePath. Unit tests will override
-	// this path to a test file.
-	fileContent, err := os.ReadFile(u.installedSystemdUnitPath)
-	if err != nil {
-		return "", fmt.Errorf("failed to read systemd unit file: %w", err)
-	}
-
-	lines := bytes.Split(fileContent, []byte("\n"))
-	for _, line := range lines {
-		if bytes.HasPrefix(line, []byte("Group=")) {
-			return string(bytes.TrimSpace(bytes.TrimPrefix(line, []byte("Group=")))), nil
-		}
-	}
-
-	return "", fmt.Errorf("Group not found in systemd unit file %s", u.installedSystemdUnitPath)
-}
-
-// generateLinuxServiceFiles writes necessary service files to the install directory
-// to be copied to their final locations by the updater.
-func (u *Updater) generateLinuxServiceFiles() error {
-	systemdServiceFilePath := filepath.Join(u.installDir, "install", distro.Name()+".service")
+// generateInitScript writes the SysV init script to the install directory
+// to be copied to its final location by the updater. The updater never writes
+// the systemd unit file, which the package owns.
+func (u *Updater) generateInitScript() error {
 	initServiceFilePath := filepath.Join(u.installDir, "install", distro.Name())
 
 	// Install dir needs to be pre-created if it does not exist already.
-	if err := os.MkdirAll(filepath.Dir(systemdServiceFilePath), 0750); err != nil {
+	if err := os.MkdirAll(filepath.Dir(initServiceFilePath), 0750); err != nil {
 		return fmt.Errorf("create install directory: %w", err)
 	}
 
-	// Read the Group value from the systemd unit file
-	group, err := u.readGroupFromSystemdFile()
-	if err != nil {
-		return fmt.Errorf("read group from systemd file %s: %w", u.installedSystemdUnitPath, err)
-	}
-
-	// Get the install directory from path package. This will default
-	// to /opt/<distro name> unless the distro's config home key is set
-	// in a package config file such as /etc/default/<distro name>
-	// or /etc/sysconfig/<distro name>.
-	installDir, err := path.InstallDir(u.logger, path.DefaultConfigOverrides)
-	if err != nil {
-		return fmt.Errorf("read working directory from systemd file %s: %w", u.installedSystemdUnitPath, err)
-	}
+	// Use the updater's install directory directly. This was already resolved
+	// from the config override files when the updater was created.
+	installDir := u.installDir
 
 	params := map[string]string{
-		"Group":       group,
 		"InstallDir":  installDir,
 		"Name":        distro.Name(),
 		"Description": distro.DisplayName(),
 	}
 
-	systemdServiceContent, err := renderTemplate(systemdServiceTemplate, params)
-	if err != nil {
-		return fmt.Errorf("render systemd service template: %w", err)
-	}
-
 	initScriptContent, err := renderTemplate(initScriptTemplate, params)
 	if err != nil {
 		return fmt.Errorf("render init.d script template: %w", err)
-	}
-
-	// #nosec G306 - Systemd service file should have 0640 permissions
-	if err := os.WriteFile(systemdServiceFilePath, systemdServiceContent, 0640); err != nil {
-		return fmt.Errorf("write systemd service file: %w", err)
 	}
 
 	// #nosec G306 - init.d service file should have 0755 permissions
@@ -161,11 +122,15 @@ func renderTemplate(text string, params map[string]string) ([]byte, error) {
 
 // Update performs the update of the collector binary
 func (u *Updater) Update() error {
-	// Generate service files before stopping the service. If
+	// Generate the SysV init script before stopping the service. If
 	// this fails, the collector will still be running.
+	// Only SysV installs use it, and they run as root, so skip it when
+	// unprivileged.
 	if runtime.GOOS == "linux" {
-		if err := u.generateLinuxServiceFiles(); err != nil {
-			return fmt.Errorf("failed to generate service files: %w", err)
+		if u.unprivileged {
+			u.logger.Info("Skipping init script generation: the updater is not running as root")
+		} else if err := u.generateInitScript(); err != nil {
+			return fmt.Errorf("failed to generate init script: %w", err)
 		}
 	}
 
