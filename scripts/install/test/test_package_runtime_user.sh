@@ -56,7 +56,8 @@ done
 
 # The functions, with the system paths moved under $ROOT.
 cat "$WORK/pre.resolve_unprivileged" "$WORK/pre.check_runtime_user_change" "$WORK/pre.check_leftover_files" |
-  sed -e 's#"/usr/lib/systemd/system/#"$ROOT/lib/#' \
+  sed -e 's#{{\.ProjectName}}#dynatrace-bindplane-otel-collector#g' \
+      -e 's#"/usr/lib/systemd/system/#"$ROOT/lib/#' \
       -e 's#"/etc/systemd/system/#"$ROOT/etc/#' \
       -e 's#"/run/systemd/system/#"$ROOT/run/#' > "$WORK/lib.sh"
 

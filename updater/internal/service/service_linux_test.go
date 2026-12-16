@@ -310,7 +310,9 @@ func checkSystemctlSelection(script string) error {
 func TestSudoersMatchesUpdaterCommands(t *testing.T) {
 	content, err := os.ReadFile(filepath.Join("..", "..", "..", "scripts", "package", "postinstall.sh"))
 	require.NoError(t, err)
-	script := string(content)
+	// goreleaser renders the package scripts (nfpms templated_scripts); the
+	// project name is the service name.
+	script := strings.ReplaceAll(string(content), "{{.ProjectName}}", strings.TrimSuffix(packagedServiceName, ".service"))
 
 	expected := []string{
 		`# Sudoers drop-in for the Dynatrace Bindplane Distribution of OpenTelemetry Collector.`,

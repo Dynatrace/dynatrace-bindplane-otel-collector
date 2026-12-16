@@ -16,7 +16,7 @@
 
 set -e
 
-service_name="dynatrace-bindplane-otel-collector"
+service_name="{{.ProjectName}}"
 
 # Check if this is an uninstall or an upgrade
 # RPM: $1 is the number of packages remaining that provide this package
@@ -50,7 +50,7 @@ if is_uninstall "$1"; then
     # stopped and its unit is removed, the runtime user could otherwise start
     # it through sudo. The stop below cancels any start the runtime user
     # queued before the grant was removed.
-    sudoers_file="/etc/sudoers.d/dynatrace-bindplane-otel-collector"
+    sudoers_file="/etc/sudoers.d/{{.ProjectName}}"
     if [ -f "$sudoers_file" ]; then
         echo "Removing sudoers drop-in: $sudoers_file"
         rm -f "$sudoers_file"
