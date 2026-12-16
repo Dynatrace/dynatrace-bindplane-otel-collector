@@ -415,6 +415,9 @@ blobs:
 git:
   ignore_tags:
     - "slim/*"
+    # v1.6.0 was tagged but never released (its MSI build failed and tags cannot
+    # be deleted). Skip its tags so the v1.6.1 changelog starts at v1.5.1.
+    - "*v1.6.0"
 
 # https://goreleaser.com/customization/changelog/
 changelog:
