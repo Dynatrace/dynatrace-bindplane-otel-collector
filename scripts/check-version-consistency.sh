@@ -84,7 +84,6 @@ family() {
 	go.opentelemetry.io/collector/*) fam="core" ;;
 	github.com/dynatrace/dynatrace-bindplane-otel-contrib/*) fam="dynatrace-bindplane-otel-contrib" ;;
 	github.com/dynatrace/dynatrace-bindplane-otel-collector/*) fam="dynatrace-bindplane-otel-collector" ;;
-	github.com/Dynatrace/dt-otelcol-edge-processing-components/*) fam="dt-otelcol-edge-processing-components" ;;
 	*) return 0 ;;
 	esac
 	echo "$fam-${2%%.*}"

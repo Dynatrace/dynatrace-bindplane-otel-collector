@@ -28,11 +28,6 @@ jobs:
           cache-dependency-path: |
             go.sum
             **/go.sum
-      - name: Grant access to private Dynatrace Go modules
-        uses: ./.github/actions/private-go-modules
-        with:
-          app-id: ${{ vars.PRIVATE_GO_MODULES_APP_ID }}
-          private-key: ${{ secrets.PRIVATE_GO_MODULES_APP_PRIVATE_KEY }}
       - name: Install ocb
         timeout-minutes: 10
         run: bash .github/scripts/retry.sh make install-ocb
@@ -56,11 +51,6 @@ jobs:
           cache-dependency-path: |
             go.sum
             **/go.sum
-      - name: Grant access to private Dynatrace Go modules
-        uses: ./.github/actions/private-go-modules
-        with:
-          app-id: ${{ vars.PRIVATE_GO_MODULES_APP_ID }}
-          private-key: ${{ secrets.PRIVATE_GO_MODULES_APP_PRIVATE_KEY }}
       - name: Install ocb
         timeout-minutes: 10
         run: bash .github/scripts/retry.sh make install-ocb
@@ -86,11 +76,6 @@ jobs:
           cache-dependency-path: |
             go.sum
             **/go.sum
-      - name: Grant access to private Dynatrace Go modules
-        uses: ./.github/actions/private-go-modules
-        with:
-          app-id: ${{ vars.PRIVATE_GO_MODULES_APP_ID }}
-          private-key: ${{ secrets.PRIVATE_GO_MODULES_APP_PRIVATE_KEY }}
       - name: Install ocb
         timeout-minutes: 10
         run: bash .github/scripts/retry.sh make install-ocb
@@ -118,11 +103,6 @@ jobs:
           cache-dependency-path: |
             go.sum
             **/go.sum
-      - name: Grant access to private Dynatrace Go modules
-        uses: ./.github/actions/private-go-modules
-        with:
-          app-id: ${{ vars.PRIVATE_GO_MODULES_APP_ID }}
-          private-key: ${{ secrets.PRIVATE_GO_MODULES_APP_PRIVATE_KEY }}
       - name: Install ocb
         timeout-minutes: 10
         run: bash .github/scripts/retry.sh make install-ocb

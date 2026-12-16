@@ -85,8 +85,7 @@ exporters:
   - gomod: github.com/dynatrace/dynatrace-bindplane-otel-contrib/exporter/qradar v1.6.0
   - gomod: github.com/dynatrace/dynatrace-bindplane-otel-contrib/exporter/snowflakeexporter v1.6.0
   - gomod: github.com/dynatrace/dynatrace-bindplane-otel-contrib/exporter/webhookexporter v1.6.0
-  # Need `GOPRIVATE=github.com/Dynatrace/*` set in order to access this component.
-  - gomod: github.com/Dynatrace/dt-otelcol-edge-processing-components/exporter/dtedgeprocessingexporter v0.166.0
+  - gomod: github.com/dynatrace/dynatrace-bindplane-otel-contrib/exporter/dtedgeprocessingexporter v1.6.0
 
 processors:
   - gomod: go.opentelemetry.io/collector/processor/batchprocessor v0.167.0
@@ -236,8 +235,7 @@ receivers:
   - gomod: github.com/dynatrace/dynatrace-bindplane-otel-contrib/receiver/splunksearchapireceiver v1.6.0
   - gomod: github.com/dynatrace/dynatrace-bindplane-otel-contrib/receiver/telemetrygeneratorreceiver v1.6.0
   - gomod: github.com/dynatrace/dynatrace-bindplane-otel-contrib/receiver/windowseventtracereceiver v1.6.0
-  # Need `GOPRIVATE=github.com/Dynatrace/*` set in order to access this component.
-  - gomod: github.com/Dynatrace/dt-otelcol-edge-processing-components/receiver/dtedgeprocessingreceiver v0.166.0
+  - gomod: github.com/dynatrace/dynatrace-bindplane-otel-contrib/receiver/dtedgeprocessingreceiver v1.6.0
 
 connectors:
   - gomod: go.opentelemetry.io/collector/connector/forwardconnector v0.167.0

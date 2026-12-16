@@ -100,7 +100,6 @@ updates:
   - package-ecosystem: "github-actions"
     directories:
       - "/"
-      - "/.github/actions/private-go-modules"
     schedule:
       interval: "weekly"
     groups:

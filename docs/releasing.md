@@ -25,7 +25,7 @@ A patch can include fixes merged to `main`, security fixes, and new component ve
 
 DBDOT's OTel version is `OCB_VERSION` in the Makefile.
 
-Most lines are the OTel unstable version (`v0.x`). A few core modules are on the stable version (`v1.x`). The rest are dbdot-contrib, the `jmxreceiver` pin, Honeycomb's exporter, and DT edge components.
+Most lines are the OTel unstable version (`v0.x`). A few core modules are on the stable version (`v1.x`). The rest are dbdot-contrib, the `jmxreceiver` pin, and Honeycomb's exporter.
 
 To see which OTel a dbdot-contrib release uses, read one of its `go.mod` files at that tag.
 

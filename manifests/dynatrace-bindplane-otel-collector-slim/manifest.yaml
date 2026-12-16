@@ -30,7 +30,7 @@ exporters:
   - gomod: github.com/open-telemetry/opentelemetry-collector-contrib/exporter/kafkaexporter v0.167.0
   - gomod: github.com/open-telemetry/opentelemetry-collector-contrib/exporter/loadbalancingexporter v0.167.0
   - gomod: github.com/dynatrace/dynatrace-bindplane-otel-contrib/exporter/opampexporter v1.6.0
-  - gomod: github.com/Dynatrace/dt-otelcol-edge-processing-components/exporter/dtedgeprocessingexporter v0.166.0
+  - gomod: github.com/dynatrace/dynatrace-bindplane-otel-contrib/exporter/dtedgeprocessingexporter v1.6.0
 
 processors:
   - gomod: go.opentelemetry.io/collector/processor/batchprocessor v0.167.0
