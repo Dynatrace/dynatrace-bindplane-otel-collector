@@ -23,4 +23,6 @@ var SlimSkippedFeatureGates = []string{
 	"exporter.prometheusremotewritexporter.enableSendingRW2", // prometheusremotewriteexporter
 	// Added in v1.5.0. Remove in v1.7.0.
 	"-exporter.prometheus.DisableResourceToTelemetryConversion", // prometheusexporter
+	// Added in v1.6.0. Remove in v1.7.0.
+	"-receiver.prometheus_remote_write.disableJobSplit", // prometheusremotewritereceiver
 }

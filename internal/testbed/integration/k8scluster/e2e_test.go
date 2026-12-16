@@ -65,6 +65,8 @@ func TestE2E_K8sClusterReceiver(t *testing.T) {
 	collectorConfig, err := k8stest.GetCollectorConfig(collectorConfigPath, k8stest.ConfigTemplate{
 		Host:      host,
 		Namespace: testNs,
+		// The receiver's default interval is 60s since v0.167.0, too slow to collect 10 batches in WaitForMetrics' 5 minutes.
+		Templates: []string{"receivers:\n  k8s_cluster:\n    collection_interval: 10s\n"},
 	})
 	require.NoErrorf(t, err, "Failed to read collector config from file %s", collectorConfigPath)
 	collectorObjs := otelk8stest.CreateCollectorObjects(

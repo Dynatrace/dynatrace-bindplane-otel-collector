@@ -27,6 +27,8 @@ import (
 	_ "github.com/open-telemetry/opentelemetry-collector-contrib/extension/encoding/awslogsencodingextension"
 	_ "github.com/open-telemetry/opentelemetry-collector-contrib/pkg/translator/jaeger"
 	_ "github.com/open-telemetry/opentelemetry-collector-contrib/pkg/translator/zipkin/zipkinv2"
+	_ "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
+	_ "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusremotewritereceiver"
 
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/collector/featuregate"

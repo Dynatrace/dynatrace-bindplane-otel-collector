@@ -336,10 +336,8 @@ func TestParseConfig(t *testing.T) {
 		{
 			desc: "Failed Marshal",
 			testFunc: func(t *testing.T) {
-				configContents := `
-				{
-					"endpoint": "localhost:1234"
-				}`
+				// Unclosed flow sequence: invalid in every YAML version.
+				configContents := `endpoint: [localhost:1234`
 
 				tmpDir := t.TempDir()
 				configPath := filepath.Join(tmpDir, "manager.yml")
