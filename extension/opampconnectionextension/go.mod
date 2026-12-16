@@ -421,8 +421,8 @@ replace github.com/dynatrace/dynatrace-bindplane-otel-collector/pkg/report => ..
 
 // Replace statements to pull in changes from this PR: https://github.com/observIQ/opentelemetry-collector-contrib/pull/4729
 // Remove once the above PR is merged, released, and the relevant components are updated to that version.
-// The commits being replaced to are built on the OTel v0.166.0 tag.
-// https://github.com/observIQ/opentelemetry-collector-contrib/tree/otel-v0.166.0
-replace github.com/open-telemetry/opentelemetry-collector-contrib/receiver/windowseventlogreceiver => github.com/observiq/opentelemetry-collector-contrib/receiver/windowseventlogreceiver v0.0.0-20261201153637-acca0d9fae8e
+// The commits being replaced to are built on the OTel v0.167.0 tag.
+// https://github.com/observIQ/opentelemetry-collector-contrib/tree/otel-v0.167.0
+replace github.com/open-telemetry/opentelemetry-collector-contrib/receiver/windowseventlogreceiver => github.com/observiq/opentelemetry-collector-contrib/receiver/windowseventlogreceiver v0.0.0-20261215190549-83f4c358a255
 
-replace github.com/open-telemetry/opentelemetry-collector-contrib/pkg/stanza => github.com/observiq/opentelemetry-collector-contrib/pkg/stanza v0.0.0-20261201153637-acca0d9fae8e
+replace github.com/open-telemetry/opentelemetry-collector-contrib/pkg/stanza => github.com/observiq/opentelemetry-collector-contrib/pkg/stanza v0.0.0-20261215190549-83f4c358a255
