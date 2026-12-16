@@ -45,7 +45,7 @@ processors:
   - gomod: github.com/open-telemetry/opentelemetry-collector-contrib/processor/cumulativetodeltaprocessor v0.167.0
   - gomod: github.com/open-telemetry/opentelemetry-collector-contrib/processor/deltatocumulativeprocessor v0.167.0
   - gomod: github.com/open-telemetry/opentelemetry-collector-contrib/processor/deltatorateprocessor v0.167.0
-  - gomod: github.com/open-telemetry/opentelemetry-collector-contrib/processor/filterprocessor v0.167.0
+  - gomod: github.com/open-telemetry/opentelemetry-collector-contrib/processor/filterprocessor v0.166.0
   - gomod: github.com/open-telemetry/opentelemetry-collector-contrib/processor/geoipprocessor v0.167.0
   - gomod: github.com/open-telemetry/opentelemetry-collector-contrib/processor/groupbyattrsprocessor v0.167.0
   - gomod: github.com/open-telemetry/opentelemetry-collector-contrib/processor/groupbytraceprocessor v0.167.0
@@ -135,3 +135,7 @@ replaces:
 
   # AIX host metrics come from the Bindplane gopsutil fork, which is maintained permanently.
   - github.com/shirou/gopsutil/v4 => github.com/observIQ/gopsutil/v4 e2df4e3a6834128af75def2c9b66737e59c4b974
+
+  # Holds the filter processor at v0.166.0 for a release. Without it, pluginreceiver's requirement raises it to v0.167.0.
+  # Remove once the processor is unpinned.
+  - github.com/open-telemetry/opentelemetry-collector-contrib/processor/filterprocessor => github.com/open-telemetry/opentelemetry-collector-contrib/processor/filterprocessor v0.166.0

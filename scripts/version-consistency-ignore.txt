@@ -11,3 +11,7 @@ github.com/open-telemetry/opentelemetry-collector-contrib/receiver/jmxreceiver
 # Held at v0.166.0 in the OTel v0.167.0 bump, together with the
 # internal/metadataproviders replace. Remove once the processor is unpinned.
 github.com/open-telemetry/opentelemetry-collector-contrib/processor/resourcedetectionprocessor
+
+# Held at v0.166.0 in the OTel v0.167.0 bump, together with its replace in the
+# full and AIX manifests. Remove once the processor is unpinned.
+github.com/open-telemetry/opentelemetry-collector-contrib/processor/filterprocessor

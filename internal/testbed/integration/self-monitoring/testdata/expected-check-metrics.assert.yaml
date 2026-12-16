@@ -20,7 +20,7 @@ resources:
           metrics:
             - name: otelcol_processor_filter_datapoints.filtered
               type: sum
-              unit: '{datapoint}'
+              unit: "1"
               temporality: delta
               monotonic: true
               datapoints:
@@ -28,7 +28,7 @@ resources:
                     filter: filter
             - name: otelcol_processor_filter_logs.filtered
               type: sum
-              unit: '{log}'
+              unit: "1"
               temporality: delta
               monotonic: true
               datapoints:
@@ -36,7 +36,7 @@ resources:
                     filter: filter
             - name: otelcol_processor_filter_spans.filtered
               type: sum
-              unit: '{span}'
+              unit: "1"
               temporality: delta
               monotonic: true
               datapoints:

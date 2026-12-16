@@ -96,7 +96,7 @@ processors:
   - gomod: github.com/open-telemetry/opentelemetry-collector-contrib/processor/deltatocumulativeprocessor v0.167.0
   - gomod: github.com/open-telemetry/opentelemetry-collector-contrib/processor/deltatorateprocessor v0.167.0
   - gomod: github.com/open-telemetry/opentelemetry-collector-contrib/processor/drainprocessor v0.167.0
-  - gomod: github.com/open-telemetry/opentelemetry-collector-contrib/processor/filterprocessor v0.167.0
+  - gomod: github.com/open-telemetry/opentelemetry-collector-contrib/processor/filterprocessor v0.166.0
   - gomod: github.com/open-telemetry/opentelemetry-collector-contrib/processor/genainormalizerprocessor v0.167.0
   - gomod: github.com/open-telemetry/opentelemetry-collector-contrib/processor/geoipprocessor v0.167.0
   - gomod: github.com/open-telemetry/opentelemetry-collector-contrib/processor/groupbyattrsprocessor v0.167.0
@@ -286,3 +286,7 @@ replaces:
 
   # Pinned for a release along with the resource detection processor. Remove once the processor is unpinned.
   - github.com/open-telemetry/opentelemetry-collector-contrib/internal/metadataproviders => github.com/open-telemetry/opentelemetry-collector-contrib/internal/metadataproviders v0.166.0
+
+  # Holds the filter processor at v0.166.0 for a release. Without it, pluginreceiver's requirement raises it to v0.167.0.
+  # Remove once the processor is unpinned.
+  - github.com/open-telemetry/opentelemetry-collector-contrib/processor/filterprocessor => github.com/open-telemetry/opentelemetry-collector-contrib/processor/filterprocessor v0.166.0
