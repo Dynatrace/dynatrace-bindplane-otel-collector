@@ -38,8 +38,17 @@ jobs:
       # There is no root Go module (the collector is assembled by ocb from
       # the manifest), so scan each module in the repo. A scan error fails
       # the job rather than silently reporting a clean result.
+      # internal/testbed/integration/dtedgeprocessing depends on the private dt-protocols-go module.
+      - name: Grant access to private Dynatrace Go modules
+        uses: ./.github/actions/private-go-modules
+        with:
+          app-id: ${{ vars.PRIVATE_GO_MODULES_APP_ID }}
+          private-key: ${{ secrets.PRIVATE_GO_MODULES_APP_PRIVATE_KEY }}
+
       - name: Run govulncheck across all modules
         timeout-minutes: 30
+        env:
+          GOPRIVATE: github.com/Dynatrace/*
         run: |
           : > govulncheck-results.json
           failed=0

@@ -1,0 +1,46 @@
+exporters:
+    dynatrace:
+        auth:
+            authenticator: bearertokenauth
+        endpoint: ${env:DT_BIRB_ENDPOINT}
+        tenant_uuid: abcd1234
+        sending_queue:
+            batch:
+                flush_timeout: 10s
+                max_size: 5000
+                min_size: 500
+extensions:
+    bearertokenauth:
+        filename: /var/lib/dynatrace/secrets/tokens/platform-token
+        scheme: Bearer
+    health_check:
+        endpoint: ${env:MY_POD_IP}:13133
+processors:
+    memory_limiter:
+        check_interval: 1s
+        limit_percentage: 80
+        spike_limit_percentage: 20
+receivers:
+    otlp:
+        protocols:
+            http:
+                endpoint: ${env:MY_POD_IP}:4318
+service:
+    extensions:
+        - health_check
+        - bearertokenauth
+    pipelines:
+        logs:
+            exporters:
+                - dynatrace
+            processors:
+                - memory_limiter
+            receivers:
+                - otlp
+        metrics:
+            exporters:
+                - dynatrace
+            processors:
+                - memory_limiter
+            receivers:
+                - otlp
