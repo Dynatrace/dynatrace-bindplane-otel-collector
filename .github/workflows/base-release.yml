@@ -457,7 +457,7 @@ jobs:
           gh release download "$env:VERSION" `
             --repo "$env:GITHUB_REPOSITORY" `
             --dir artifacts `
-            --pattern "*-windows-*.zip" `
+            --pattern "${{ inputs.product }}-v*-windows-*.zip" `
             --pattern "*.msi" `
             --pattern "install_windows.ps1"
         shell: pwsh
