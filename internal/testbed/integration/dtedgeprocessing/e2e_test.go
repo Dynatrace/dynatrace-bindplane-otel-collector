@@ -7,8 +7,8 @@
 // endpoint, which decodes them for the assertions. CI runs it against the full build; set
 // DBDOT_COLLECTOR_BIN to test another binary.
 //
-// This is its own Go module because decoding BIRB needs the private dt-protocols-go module,
-// which the other e2e tests must not depend on.
+// This is its own Go module because decoding BIRB needs the dt-protocols module from
+// dynatrace-bindplane-otel-contrib, which the other e2e tests do not depend on.
 package dtedgeprocessing
 
 import (
@@ -24,8 +24,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Dynatrace/dt-protocols-go/birb"
-	"github.com/Dynatrace/dt-protocols-go/nobex"
+	"github.com/dynatrace/dynatrace-bindplane-otel-contrib/pkg/dt-protocols/birb"
+	"github.com/dynatrace/dynatrace-bindplane-otel-contrib/pkg/dt-protocols/nobex"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/collector/pdata/pcommon"
