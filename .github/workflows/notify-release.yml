@@ -1,0 +1,68 @@
+name: notify-release
+
+# Registers a release with the DTP public release ingestion, which creates one build unit with
+# two products (full and slim image) and starts the promotion towards the public registries.
+#
+# Run it manually ("Use workflow from" = the release tag vX.Y.Z, not a branch) once the full
+# image <version> and the slim image <slim_tag> are both published and signed. The AWS role
+# trusts tag builds of this repository only.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Plain semver of the release, without v (e.g. 1.4.2). Must match the tag the workflow runs from"
+        required: true
+        type: string
+      slim_tag:
+        description: "Tag of the slim image. Leave empty for <version>-slim"
+        required: false
+        type: string
+      dry_run:
+        description: "Print the payload instead of sending it (no AWS access needed)"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: notify-release-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  notify:
+    name: Send Release Notification
+    # A standard GitHub-hosted runner: the ingestion WAF allows the GitHub meta "actions" ranges,
+    # which do not cover the larger runners used by the release builds.
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+      packages: read
+    steps:
+      - name: Check the workflow runs from the release tag
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/tags/v${VERSION}" ]; then
+            echo "::error::Run this workflow from the tag v${VERSION} (got ${GITHUB_REF})"
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Send release notification
+        uses: ./.github/actions/send-release-notification
+        with:
+          component: dynatrace-bindplane-otel-collector
+          ghcr_repository: ghcr.io/dynatrace/dynatrace-bindplane-otel-collector
+          version: ${{ inputs.version }}
+          slim_tag: ${{ inputs.slim_tag }}
+          dry_run: ${{ inputs.dry_run }}
+          role_arn: ${{ secrets.RELEASE_INGESTION_ROLE_ARN }}
+          hmac_secret: ${{ secrets.RELEASE_INGESTION_HMAC_SECRET }}
+          api_url: ${{ vars.RELEASE_INGESTION_API_URL }}
