@@ -49,11 +49,14 @@ runs:
         aws-region: ${{ inputs.aws_region }}
 
     - name: Install boto3 for SigV4 signing
-      if: ${{ inputs.dry_run != 'true' }}
       shell: bash
+      env:
+        DRY_RUN: ${{ inputs.dry_run }}
       run: |
         python3 -m venv "$RUNNER_TEMP/notify-venv"
-        "$RUNNER_TEMP/notify-venv/bin/pip" install --quiet 'boto3==1.35.99'
+        if [ "$DRY_RUN" != "true" ]; then
+          "$RUNNER_TEMP/notify-venv/bin/pip" install --quiet 'boto3==1.35.99'
+        fi
 
     - name: Send release notification
       shell: bash
@@ -68,8 +71,4 @@ runs:
         API_URL: ${{ inputs.api_url }}
         AWS_REGION: ${{ inputs.aws_region }}
       run: |
-        if [ "$DRY_RUN" = "true" ]; then
-          python3 "${{ github.action_path }}/send_release_notification.py"
-        else
-          "$RUNNER_TEMP/notify-venv/bin/python" "${{ github.action_path }}/send_release_notification.py"
-        fi
+        "$RUNNER_TEMP/notify-venv/bin/python" "${{ github.action_path }}/send_release_notification.py"
