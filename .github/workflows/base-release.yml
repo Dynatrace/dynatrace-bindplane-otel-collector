@@ -411,7 +411,9 @@ jobs:
   # Kept apart from the release job so that only this job holds the attestation
   # permissions.
   attest:
-    if: ${{ !inputs.dry-run }}
+    # Like release, needs a status check function: without one the implicit
+    # success() also fails on the skipped build-msi and build-aix upstream.
+    if: ${{ !inputs.dry-run && !cancelled() && needs.release.result == 'success' }}
     needs: [release]
     runs-on: ubuntu-latest
     permissions:
