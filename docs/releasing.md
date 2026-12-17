@@ -56,7 +56,7 @@ PR title: `fix: ...` if the bump is a fix users should see in the changelog, oth
 
 ## 2. Resolve security alerts
 
-Every open alert on the [security page](https://github.com/Dynatrace/dynatrace-bindplane-otel-collector/security) must be resolved before the release. Merge only the dependabot PRs that fix an alert. Leave the rest for the next minor release to keep the patch small. If no dependabot PR covers an alert, fix it in its own PR.
+Every open alert on the [security page](https://github.com/Dynatrace/dynatrace-bindplane-otel-collector/security) must be resolved before the release. Merge only the Renovate PRs that fix an alert. Leave the rest for the next minor release to keep the patch small. If no Renovate PR covers an alert, fix it in its own PR. Renovate has OTel, contrib and inter-module updates turned off, so alerts in those never get a Renovate PR: bump them with `make update-otel` / `make update-modules`.
 
 ## 3. Release prep
 

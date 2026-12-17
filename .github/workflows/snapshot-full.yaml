@@ -53,9 +53,6 @@ permissions:
 jobs:
   snapshot:
     name: Snapshot - DBDOT
-    # Dependabot PRs get no access to the private Go modules the full manifest
-    # pulls (same as ci-full.yaml).
-    if: github.actor != 'dependabot[bot]'
     uses: ./.github/workflows/base-snapshot.yaml
     with:
       distro: full
@@ -79,7 +76,6 @@ jobs:
   # .goreleaser-aix.yml); it ships an archive only, so no package tests.
   snapshot-aix:
     name: Snapshot - DBDOT AIX
-    if: github.actor != 'dependabot[bot]'
     uses: ./.github/workflows/base-snapshot.yaml
     with:
       distro: full

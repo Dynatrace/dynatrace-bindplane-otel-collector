@@ -41,7 +41,7 @@ both in one change.
      `report.GetSnapshotReporter().Reset()` call after collector restart.
 2. Remove the `pkg/report` `require` and `replace` from the extension's
    `go.mod`, then `go mod tidy`.
-3. Delete this module and its `directory:` entry in `.github/dependabot.yml`.
+3. Delete this module.
 4. Remove the `pkg/report` replace from the manifest and from `updater/go.mod`.
 5. Tell consuming distros: their report-manager snapshot processor loses its
    transport and must be swapped for the contrib `snapshotprocessor`.

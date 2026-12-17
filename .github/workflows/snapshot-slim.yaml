@@ -51,9 +51,6 @@ permissions:
 jobs:
   snapshot:
     name: Snapshot - DBDOT slim
-    # Dependabot PRs get no access to the private Go modules the slim manifest
-    # pulls (same as ci-full.yaml).
-    if: github.actor != 'dependabot[bot]'
     uses: ./.github/workflows/base-snapshot.yaml
     with:
       distro: slim
