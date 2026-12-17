@@ -16,13 +16,13 @@ the example config. A mock BIRB endpoint decodes the bulks and the test checks:
 
 ## Running
 
-This is a separate Go module because decoding BIRB needs the private
-`github.com/Dynatrace/dt-protocols-go` module, so you need access to it.
+This is a separate Go module because decoding BIRB needs the
+`github.com/dynatrace/dynatrace-bindplane-otel-contrib/pkg/dt-protocols` module.
 
 ```sh
 make agent
 cd internal/testbed/integration/dtedgeprocessing
-GOPRIVATE='github.com/Dynatrace/*' go test -v
+go test -v
 ```
 
 To test the slim build instead, run `make agent DISTRO=slim` and set
