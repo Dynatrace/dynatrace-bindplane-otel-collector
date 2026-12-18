@@ -264,10 +264,13 @@ agent:
 		echo "ocb not found at $(OCB). Install with: make install-ocb"; \
 		exit 1; \
 	fi
+	# ocb keeps the files of an earlier build in BUILD_DIR, and its go mod tidy fails on a shim
+	# copy left by a UNIX build (the AIX one shares ./build), so remove it first.
+	rm -f $(BUILD_DIR)/hostmetricsshim.go
 	$(OCB) --config $(MANIFEST) --skip-compilation
 	cp $(AGENT_MAIN) $(BUILD_DIR)/main.go
 	# The UNIX builds link the host metrics shim (see pkg/hostmetricsshim).
-	case "$(GOOS)" in freebsd|openbsd|netbsd|dragonfly|solaris|illumos|aix) cp service/hostmetricsshim/hostmetricsshim.go $(BUILD_DIR)/ ;; *) rm -f $(BUILD_DIR)/hostmetricsshim.go ;; esac
+	case "$(GOOS)" in freebsd|openbsd|netbsd|dragonfly|solaris|illumos|aix) cp service/hostmetricsshim/hostmetricsshim.go $(BUILD_DIR)/ ;; esac
 	# Drop ocb's run/runInteractive helpers — our main.go owns startup.
 	rm -f $(BUILD_DIR)/main_others.go $(BUILD_DIR)/main_windows.go
 	cd $(BUILD_DIR) && go mod tidy
