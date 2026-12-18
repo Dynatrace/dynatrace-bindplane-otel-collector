@@ -1,7 +1,8 @@
 # TEST BUILD ONLY: Solaris and illumos goreleaser configuration (amd64).
 # Separate from the main .goreleaser.yml in this folder because both build from manifest-solaris.yaml.
 # Not part of the release workflow: `make release-test-sunos` builds the archives for testing. There is
-# no updater or service script for these platforms yet, so the archives hold the collector and its config.
+# no updater for these platforms yet. The archives hold the collector, its config and the SMF manifest
+# install_unix.sh installs.
 
 version: 2
 
@@ -9,7 +10,7 @@ project_name: dynatrace-bindplane-otel-collector
 
 before:
   hooks:
-    - make release-prep-gpg CURR_VERSION={{ .Version }}
+    - make release-prep-sunos CURR_VERSION={{ .Version }}
     - make build-sunos OUTDIR="tmp" VERSION=v{{ .Version }}
 
 after:
@@ -49,6 +50,9 @@ archives:
         strip_parent: true
       - src: release_deps/gpg-keys.tar.gz
         dst: "."
+        strip_parent: true
+      - src: release_deps/smf/*
+        dst: install
         strip_parent: true
 
 checksum:

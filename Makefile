@@ -333,7 +333,8 @@ $(foreach os,$(BSD_OSES),$(eval $(call BSD_BUILD_RULE,$(os))))
 
 # TEST BUILD ONLY: Solaris and illumos (amd64, full DISTRO). One manifest, manifest-solaris.yaml,
 # serves both GOOS values and generates into one build directory, so build them one at a time,
-# e.g. `make build-illumos-amd64`. There is no updater or service script for them yet.
+# e.g. `make build-illumos-amd64`. There is no updater for them yet. install_unix.sh runs the
+# collector as an SMF service from service/sunos.
 SUNOS_OSES := solaris illumos
 SUNOS_MANIFEST = $(BSD_MANIFEST_DIR)/manifest-solaris.yaml
 define SUNOS_BUILD_RULE
@@ -746,6 +747,14 @@ release-prep-bsd:
 	$(MAKE) release-prep-gpg
 	@mkdir release_deps/rc.d
 	@cp service/bsd/dynatrace_bindplane_otel_collector.rc.subr service/bsd/dynatrace_bindplane_otel_collector.openbsd release_deps/rc.d/
+
+# Downloads and sets up the dependencies packaged with the Solaris and illumos archives:
+# release-prep-gpg's files plus the SMF manifest.
+.PHONY: release-prep-sunos
+release-prep-sunos:
+	$(MAKE) release-prep-gpg
+	@mkdir release_deps/smf
+	@cp service/sunos/dynatrace-bindplane-otel-collector.xml release_deps/smf/
 
 .PHONY: release-prep-gpg
 release-prep-gpg:
