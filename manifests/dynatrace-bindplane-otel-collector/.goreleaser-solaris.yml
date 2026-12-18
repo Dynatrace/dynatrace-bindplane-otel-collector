@@ -1,7 +1,8 @@
 # TEST BUILD ONLY: Solaris and illumos goreleaser configuration (amd64).
 # Separate from the main .goreleaser.yml in this folder because both build from manifest-solaris.yaml.
-# Not part of the release workflow: `make release-test-sunos` builds the archives for testing. There is
-# no updater for these platforms yet. The archives hold the collector, its config and the SMF manifest
+# Like .goreleaser-aix.yml and .goreleaser-bsd.yml, the main release publishes the archives and lists
+# their hashes in the main SHA256SUMS, so this config only builds, archives and signs. There is no
+# updater for these platforms yet. The archives hold the collector, its config and the SMF manifest
 # install_unix.sh installs.
 
 version: 2
@@ -56,8 +57,35 @@ archives:
         strip_parent: true
 
 checksum:
-  name_template: "{{ .ProjectName }}-v{{ .Version }}-sunos-SHA256SUMS"
-  algorithm: sha256
+  disable: true
 
+# https://goreleaser.com/customization/sign/
+# The install script verifies the archives with GPG, as for AIX and the BSDs, so artifacts get a
+# GPG signature alongside the keyless cosign one.
+signs:
+  - id: cosign
+    cmd: cosign
+    signature: "${artifact}.sigstore.json"
+    artifacts: all
+    output: true
+    args:
+      - sign-blob
+      - "--bundle=${signature}"
+      - "${artifact}"
+      - "--yes"
+  - id: gpg
+    cmd: gpg
+    args:
+      - "--batch"
+      - "-u"
+      - "{{ .Env.GPG_FINGERPRINT }}"
+      - "--output"
+      - "${signature}"
+      - "--detach-sign"
+      - "${artifact}"
+    signature: "${artifact}.gpg.sig"
+    artifacts: all
+
+# The main goreleaser config writes the changelog
 changelog:
   disable: true
