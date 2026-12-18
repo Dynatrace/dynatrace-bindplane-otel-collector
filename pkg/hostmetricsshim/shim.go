@@ -167,7 +167,8 @@ func apply(goos string, src sources) {
 	}
 	if is("freebsd", "openbsd", "netbsd", "dragonfly") || sunos {
 		cpuAndNames := is("openbsd", "netbsd", "dragonfly") || sunos
-		wrap("process", func(f scraper.Factory) scraper.Factory { return decorateProcess(f, cpuAndNames, true, src) })
+		// illumos keeps prusage_t's page fault counters at 0, so contrib's warn-and-disable stands there.
+		wrap("process", func(f scraper.Factory) scraper.Factory { return decorateProcess(f, cpuAndNames, true, !sunos, src) })
 	}
 	if is("freebsd", "openbsd", "netbsd", "dragonfly", "aix") || sunos {
 		wrap("paging", func(f scraper.Factory) scraper.Factory { return decoratePaging(f, src) })
@@ -443,9 +444,9 @@ func decorateFilesystem(inner scraper.Factory, src sources) scraper.Factory {
 //   - ctxSwitches: process.context_switches, which contrib reads per thread on Linux only; the fork
 //     reports the process's own counters (rusage on the BSDs, prusage on Solaris and illumos).
 //
-// process.paging.faults is re-enabled after contrib's Linux-only warn-and-disable, since contrib's
-// own generic read works with the fork's page faults.
-func decorateProcess(inner scraper.Factory, cpuAndNames, ctxSwitches bool, src sources) scraper.Factory {
+// With pagingFaults, process.paging.faults is re-enabled after contrib's Linux-only warn-and-disable,
+// since contrib's own generic read works with the fork's rusage page faults on the BSDs.
+func decorateProcess(inner scraper.Factory, cpuAndNames, ctxSwitches, pagingFaults bool, src sources) scraper.Factory {
 	const cpuName, utilName, csName, pfName = "process.cpu.time", "process.cpu.utilization", "process.context_switches", "process.paging.faults"
 	const ra = "resource_attributes::"
 	names := []string{"process.executable.name", "process.executable.path", "process.command", "process.command_line"}
@@ -453,7 +454,11 @@ func decorateProcess(inner scraper.Factory, cpuAndNames, ctxSwitches bool, src s
 	for _, n := range names {
 		watch = append(watch, ra+n)
 	}
-	return decorate(inner, watch, []string{pfName}, func(component.Config) scrapeFunc {
+	var restore []string
+	if pagingFaults {
+		restore = []string{pfName}
+	}
+	return decorate(inner, watch, restore, func(component.Config) scrapeFunc {
 		// The previous cpu times of each process, for utilization. Keyed on pid, and reset when the
 		// pid's create time changes (pid reuse).
 		type sample struct {
