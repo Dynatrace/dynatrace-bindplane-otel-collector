@@ -2917,9 +2917,10 @@ bsd_check_leftover_files()
 bsd_find_tool()
 {
   case "$1" in
-    sudo) _bsd_tools="/usr/local/bin/sudo /usr/pkg/bin/sudo /usr/bin/sudo" ;;
+    # /opt/local is pkgsrc on SmartOS zones and other illumos, which have no /usr/bin/sudo
+    sudo) _bsd_tools="/usr/local/bin/sudo /usr/pkg/bin/sudo /usr/bin/sudo /opt/local/bin/sudo" ;;
     doas) _bsd_tools="/usr/bin/doas /usr/local/bin/doas /usr/pkg/bin/doas" ;;
-    visudo) _bsd_tools="/usr/local/sbin/visudo /usr/pkg/sbin/visudo /usr/sbin/visudo" ;;
+    visudo) _bsd_tools="/usr/local/sbin/visudo /usr/pkg/sbin/visudo /usr/sbin/visudo /opt/local/sbin/visudo" ;;
     *) return 1 ;;
   esac
   for _bsd_tool in $_bsd_tools; do
@@ -2983,12 +2984,21 @@ bsd_priv_commands()
 }
 
 # bsd_sudoers_dir and bsd_sudoers_file print where the packaged sudo reads its drop-ins and
-# its main file on this BSD.
+# its main file on this BSD. On SunOS a pkgsrc sudo in /opt/local (SmartOS zones) reads
+# /opt/local/etc; the OS sudo reads /etc.
+sunos_sudo_etc()
+{
+  case "$(bsd_find_tool sudo)" in
+    /opt/local/*) command printf '/opt/local/etc' ;;
+    *) command printf '/etc' ;;
+  esac
+}
 bsd_sudoers_dir()
 {
   if [ -n "$BSD_SUDOERS_DIR" ]; then command printf '%s' "$BSD_SUDOERS_DIR"; return; fi
   case "$OS_TYPE" in
-    OpenBSD|SunOS) command printf '/etc/sudoers.d' ;;
+    OpenBSD) command printf '/etc/sudoers.d' ;;
+    SunOS) command printf '%s/sudoers.d' "$(sunos_sudo_etc)" ;;
     NetBSD) command printf '/usr/pkg/etc/sudoers.d' ;;
     *) command printf '/usr/local/etc/sudoers.d' ;;
   esac
@@ -2997,7 +3007,8 @@ bsd_sudoers_file()
 {
   if [ -n "$BSD_SUDOERS" ]; then command printf '%s' "$BSD_SUDOERS"; return; fi
   case "$OS_TYPE" in
-    OpenBSD|SunOS) command printf '/etc/sudoers' ;;
+    OpenBSD) command printf '/etc/sudoers' ;;
+    SunOS) command printf '%s/sudoers' "$(sunos_sudo_etc)" ;;
     NetBSD) command printf '/usr/pkg/etc/sudoers' ;;
     *) command printf '/usr/local/etc/sudoers' ;;
   esac
