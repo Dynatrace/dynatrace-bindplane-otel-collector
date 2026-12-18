@@ -483,3 +483,5 @@ jobs:
         run: make check-install-scripts
       - name: Check Support Bundle Script
         run: make check-support-scripts
+      - name: Check Artifact Bundles Script
+        run: make check-artifact-bundles

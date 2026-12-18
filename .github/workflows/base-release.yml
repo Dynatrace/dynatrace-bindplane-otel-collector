@@ -175,7 +175,9 @@ jobs:
         if: ${{ inputs.build-bsd }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: bsd-dist
+          # Named per product: the full and slim builds of one release run in
+          # the same workflow run, where artifact names must be unique.
+          name: bsd-dist-${{ inputs.product }}
           path: bsd-dist
       - name: Retrieve Solaris and illumos Archives
         if: ${{ inputs.build-sunos }}
@@ -505,10 +507,11 @@ jobs:
       - name: Upload BSD Archives
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: bsd-dist
+          name: bsd-dist-${{ inputs.product }}
           path: dist/*.tar.gz*
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
+          overwrite: true
 
   # Solaris and illumos build from their own goreleaser config, like AIX and the
   # BSDs. The release job publishes the archives and lists their hashes in the
@@ -590,7 +593,8 @@ jobs:
           name: sunos-dist
           path: dist/*.tar.gz*
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
+          overwrite: true
 
   # Attests the checksums and, for builds that push images, the image digests.
   # Kept apart from the release job so that only this job holds the attestation
