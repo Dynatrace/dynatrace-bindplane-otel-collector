@@ -77,7 +77,7 @@ require (
 	google.golang.org/protobuf v1.36.12 // indirect
 )
 
-// TEST BUILD ONLY: the same host metrics receiver and gopsutil the UNIX manifests build with, so the
+// The same host metrics receiver and gopsutil the UNIX manifests build with, so the
 // go:linkname targets below exist and the tests run against them.
 replace (
 	github.com/open-telemetry/opentelemetry-collector-contrib/receiver/hostmetricsreceiver => github.com/observiq/opentelemetry-collector-contrib/receiver/hostmetricsreceiver v0.0.0-20261210011051-07d9ce560f06
