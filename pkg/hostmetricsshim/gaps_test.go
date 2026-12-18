@@ -163,6 +163,43 @@ func TestCPUNiceTimeAndUtilizationAppended(t *testing.T) {
 	assert.Equal(t, 5.0, doublesByAttrs(t, findMetrics(md, "system.cpu.time")[0], "cpu", "state")["cpu0/nice"])
 }
 
+// Contrib's default config leaves out the opt-in cpu attribute, so it aggregates its points per
+// state (time summed, utilization averaged); the nice points must take the same shape.
+func TestCPUNiceAggregatedLikeContrib(t *testing.T) {
+	src := fakeSources()
+	n0, n1, total := 3.0, 5.0, 100.0
+	src.cpuTimes = func(context.Context) ([]cpu.TimesStat, error) {
+		return []cpu.TimesStat{{CPU: "cpu0", Nice: n0, Idle: total - n0}, {CPU: "cpu1", Nice: n1, Idle: total - n1}}, nil
+	}
+	emit := func() pmetric.Metrics {
+		md := cpuEmitter(true)()
+		for _, n := range []string{"system.cpu.time", "system.cpu.utilization"} {
+			m := findMetrics(md, n)[0]
+			var dps pmetric.NumberDataPointSlice
+			if m.Type() == pmetric.MetricTypeSum {
+				dps = m.Sum().DataPoints()
+			} else {
+				dps = m.Gauge().DataPoints()
+			}
+			for i := 0; i < dps.Len(); i++ {
+				dps.At(i).Attributes().Remove("cpu")
+			}
+		}
+		return md
+	}
+	inner := fakeFactory("cpu", map[string]bool{"system.cpu.time": true, "system.cpu.utilization": false}, nil, emit)
+	s := startScraper(t, decorateCPU(inner, false, true, src), enable("system.cpu.utilization"))
+
+	md, err := s.ScrapeMetrics(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, map[string]float64{"user": 1, "system": 1, "idle": 1, "interrupt": 1, "nice": 8}, doublesByAttrs(t, findMetrics(md, "system.cpu.time")[0], "state"))
+
+	n0, n1, total = 5.0, 6.0, 110.0 // cpu0 2 of 10 s nice, cpu1 1 of 10 s
+	md, err = s.ScrapeMetrics(context.Background())
+	require.NoError(t, err)
+	assert.InDelta(t, 0.15, doublesByAttrs(t, findMetrics(md, "system.cpu.utilization")[0], "state")["nice"], 1e-9)
+}
+
 func TestCPUNiceNotDuplicated(t *testing.T) {
 	emit := func() pmetric.Metrics {
 		md := cpuEmitter(false)()
