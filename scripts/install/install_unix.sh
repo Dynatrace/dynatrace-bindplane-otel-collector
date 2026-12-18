@@ -2895,14 +2895,19 @@ bsd_render_rc_script()
 
 # bsd_check_leftover_files refuses a new unprivileged install when the install directory
 # holds files the runtime user doesn't own, such as a root install left behind, as the
-# Linux package does.
+# Linux package does. A user that doesn't exist yet owns nothing, so then any file there is
+# left over, such as one of a user that was removed.
 bsd_check_leftover_files()
 {
   [ -d "$DBDOT_CONFIG_HOME" ] || return 0
   # Solaris find has no -mindepth, so the directory itself is dropped from the list instead
-  _leftover=$(find "$DBDOT_CONFIG_HOME" ! -user "$RUN_USER" -print 2> /dev/null | grep -vxF "$DBDOT_CONFIG_HOME" | head -n 1)
+  if id "$RUN_USER" > /dev/null 2>&1; then
+    _leftover=$(find "$DBDOT_CONFIG_HOME" ! -user "$RUN_USER" -print 2> /dev/null | grep -vxF "$DBDOT_CONFIG_HOME" | head -n 1)
+  else
+    _leftover=$(find "$DBDOT_CONFIG_HOME" -print 2> /dev/null | grep -vxF "$DBDOT_CONFIG_HOME" | head -n 1)
+  fi
   if [ -n "$_leftover" ]; then
-    error_exit "$LINENO" "$DBDOT_CONFIG_HOME holds files that $RUN_USER doesn't own, such as $_leftover, likely from an install that ran as root. Remove $DBDOT_CONFIG_HOME, or set DBDOT_UNPRIVILEGED=false in $SETTINGS_FILE, and install again. $(bsd_settings_note)"
+    error_exit "$LINENO" "$DBDOT_CONFIG_HOME holds files that $RUN_USER doesn't own, such as $_leftover, likely from an install that ran as root or whose user was removed. Remove $DBDOT_CONFIG_HOME, or set DBDOT_UNPRIVILEGED=false in $SETTINGS_FILE, and install again. $(bsd_settings_note)"
   fi
 }
 
@@ -3344,6 +3349,11 @@ install_bsd()
 
   mkdir -p "$DBDOT_CONFIG_HOME"
   chown "$RUN_USER:$RUN_GROUP" "$DBDOT_CONFIG_HOME"
+  # From here the user owns files in the install directory, so a failure keeps the user it
+  # created. Removing it would leave the files to a UID that no user has, and a rerun, which
+  # creates the user with another UID, could not copy over them. Root never chowns them back,
+  # since the user could have replaced any of them with a link.
+  created_bsd_user=false
   chmod 0755 "$DBDOT_CONFIG_HOME"
   chmod 0755 "$_bsd_stage"
   chown -R "$RUN_USER:$RUN_GROUP" "$_bsd_stage"
