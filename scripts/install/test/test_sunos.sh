@@ -170,6 +170,17 @@ check priv-commands-sunos "$(sh -c ". '$WORK/lib.sh'; OS_TYPE=SunOS; build=full;
 check sudoers-dir-sunos  "$(sh -c ". '$WORK/lib.sh'; OS_TYPE=SunOS; bsd_sudoers_dir" 2>&1)"  /etc/sudoers.d
 check sudoers-file-sunos "$(sh -c ". '$WORK/lib.sh'; OS_TYPE=SunOS; bsd_sudoers_file" 2>&1)" /etc/sudoers
 
+# SmartOS zones (and pkgsrc on other illumos) have no /usr/bin/sudo. Their sudo is pkgsrc's in
+# /opt/local, which reads /opt/local/etc/sudoers and its sudoers.d. The folder follows the sudo found.
+pkgsrc_sudo='bsd_find_tool() { [ "$1" = sudo ] && echo /opt/local/bin/sudo; }'
+check sudoers-dir-sunos-pkgsrc  "$(sh -c ". '$WORK/lib.sh'; OS_TYPE=SunOS; $pkgsrc_sudo; bsd_sudoers_dir" 2>&1)"  /opt/local/etc/sudoers.d
+check sudoers-file-sunos-pkgsrc "$(sh -c ". '$WORK/lib.sh'; OS_TYPE=SunOS; $pkgsrc_sudo; bsd_sudoers_file" 2>&1)" /opt/local/etc/sudoers
+# The real lookup knows the pkgsrc paths
+case "$(sed -n '/^bsd_find_tool()/,/^}/p' "$SCRIPT")" in
+  *'/opt/local/bin/sudo'*'/opt/local/sbin/visudo'*) ok find-tool-pkgsrc-sudo ;;
+  *) ko find-tool-pkgsrc-sudo ;;
+esac
+
 # The drop-in escapes the colons of the FMRI, which sudoers reads as separators in a command's
 # arguments, so visudo accepts it
 dropin=$(sh -c ". '$WORK/lib.sh'; trap - EXIT; OS_TYPE=SunOS; build=full; set_build; RUN_USER=dbdot
