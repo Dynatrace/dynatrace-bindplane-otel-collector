@@ -82,5 +82,5 @@ require (
 // go:linkname targets below exist and the tests run against them.
 replace (
 	github.com/open-telemetry/opentelemetry-collector-contrib/receiver/hostmetricsreceiver => github.com/observiq/opentelemetry-collector-contrib/receiver/hostmetricsreceiver v0.0.0-20261218044723-b297e1929aaa
-	github.com/shirou/gopsutil/v4 => github.com/observIQ/gopsutil/v4 v4.0.0-20261218021326-279fdce9db74
+	github.com/shirou/gopsutil/v4 => github.com/observIQ/gopsutil/v4 v4.0.0-20261218132812-f35879c9c70b
 )
