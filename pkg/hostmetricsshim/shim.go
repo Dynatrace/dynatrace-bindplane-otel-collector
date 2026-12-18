@@ -16,11 +16,13 @@ package hostmetricsshim
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"math"
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	_ "unsafe" // for go:linkname
 
@@ -28,6 +30,7 @@ import (
 	"github.com/shirou/gopsutil/v4/disk"
 	"github.com/shirou/gopsutil/v4/host"
 	"github.com/shirou/gopsutil/v4/load"
+	"github.com/shirou/gopsutil/v4/mem"
 	"github.com/shirou/gopsutil/v4/process"
 	"go.opentelemetry.io/collector/component"
 	"go.opentelemetry.io/collector/confmap"
@@ -64,6 +67,12 @@ type sources struct {
 	misc     func(context.Context) (*load.MiscStat, error)
 	usage    func(context.Context, string) (*disk.UsageStat, error)
 	proc     func(context.Context, int32) (procData, error)
+
+	cpuTimes    func(context.Context) ([]cpu.TimesStat, error) // per CPU
+	cpuInfo     func(context.Context) ([]cpu.InfoStat, error)
+	logicalCPUs func(context.Context) (int, error)
+	swap        func(context.Context) (*mem.VirtualMemoryStat, error)
+	now         func() time.Time
 }
 
 type procData struct {
@@ -109,6 +118,11 @@ func gopsutilSources() sources {
 			d.ctxSwitches, _ = p.NumCtxSwitchesWithContext(ctx)
 			return d, nil
 		},
+		cpuTimes:    func(ctx context.Context) ([]cpu.TimesStat, error) { return cpu.TimesWithContext(ctx, true) },
+		cpuInfo:     cpu.InfoWithContext,
+		logicalCPUs: func(ctx context.Context) (int, error) { return cpu.CountsWithContext(ctx, true) },
+		swap:        mem.VirtualMemoryWithContext,
+		now:         time.Now,
 	}
 }
 
@@ -122,7 +136,7 @@ func apply(goos string, src sources) {
 	if is("dragonfly") {
 		cpuSupportedOS = true // host.BootTime from the fork
 	}
-	if is("openbsd", "netbsd", "dragonfly") && !slices.Contains(processSupportedPlatforms, goos) {
+	if is("openbsd", "netbsd", "dragonfly", "solaris", "illumos") && !slices.Contains(processSupportedPlatforms, goos) {
 		processSupportedPlatforms = append(processSupportedPlatforms, goos)
 	}
 
@@ -139,16 +153,24 @@ func apply(goos string, src sources) {
 			return restoreToggles(f, "system.cpu.time", "system.cpu.utilization")
 		})
 	}
-	count, created := is("netbsd", "dragonfly", "aix"), is("freebsd", "netbsd", "dragonfly", "aix")
+	if is("netbsd", "dragonfly") {
+		wrap("cpu", func(f scraper.Factory) scraper.Factory { return decorateCPU(f, true, is("dragonfly"), src) })
+	}
+	sunos := is("solaris", "illumos")
+	count := is("netbsd", "dragonfly", "aix") || sunos
+	created := is("freebsd", "netbsd", "dragonfly", "aix") || sunos
 	if count || created {
 		wrap("processes", func(f scraper.Factory) scraper.Factory { return decorateProcesses(f, count, created, src) })
 	}
 	if is("dragonfly") {
 		wrap("filesystem", func(f scraper.Factory) scraper.Factory { return decorateFilesystem(f, src) })
 	}
-	if is("freebsd", "openbsd", "netbsd", "dragonfly") {
-		cpuAndNames := is("openbsd", "netbsd", "dragonfly")
+	if is("freebsd", "openbsd", "netbsd", "dragonfly") || sunos {
+		cpuAndNames := is("openbsd", "netbsd", "dragonfly") || sunos
 		wrap("process", func(f scraper.Factory) scraper.Factory { return decorateProcess(f, cpuAndNames, true, src) })
+	}
+	if is("freebsd", "openbsd", "netbsd", "dragonfly", "aix") || sunos {
+		wrap("paging", func(f scraper.Factory) scraper.Factory { return decoratePaging(f, src) })
 	}
 }
 
@@ -179,10 +201,14 @@ func toggles(cfg component.Config, names ...string) (map[string]bool, error) {
 // scrapeFunc runs after contrib's own scrape and adds to its output.
 type scrapeFunc func(ctx context.Context, md pmetric.Metrics, enabled map[string]bool) error
 
+// stateless is for a scrapeFunc that keeps nothing between scrapes, so every scraper can share it.
+func stateless(f scrapeFunc) func() scrapeFunc { return func() scrapeFunc { return f } }
+
 // decorate wraps a contrib factory: the user's toggles for watch are read before contrib's
 // warn-and-disable runs, the ones in restore are switched back on after it (contrib builds its
-// metrics builder in Start, so it records them itself), and after runs on each scrape.
-func decorate(inner scraper.Factory, watch, restore []string, after scrapeFunc) scraper.Factory {
+// metrics builder in Start, so it records them itself), and the scrapeFunc newAfter makes for each
+// created scraper runs on each of its scrapes.
+func decorate(inner scraper.Factory, watch, restore []string, newAfter func() scrapeFunc) scraper.Factory {
 	return scraper.NewFactory(inner.Type(), inner.CreateDefaultConfig,
 		scraper.WithMetrics(func(ctx context.Context, set scraper.Settings, cfg component.Config) (scraper.Metrics, error) {
 			enabled, err := toggles(cfg, append(slices.Clone(watch), restore...)...)
@@ -204,9 +230,10 @@ func decorate(inner scraper.Factory, watch, restore []string, after scrapeFunc) 
 					return nil, err
 				}
 			}
-			if after == nil {
+			if newAfter == nil {
 				return in, nil
 			}
+			after := newAfter()
 			return scraper.NewMetrics(func(ctx context.Context) (pmetric.Metrics, error) {
 				md, err := in.ScrapeMetrics(ctx)
 				if aerr := after(ctx, md, enabled); err == nil {
@@ -284,7 +311,7 @@ var statusNames = map[string]string{
 // AIX). The fork implements process.Processes and Status there, and load.Misc with ProcsCreated.
 func decorateProcesses(inner scraper.Factory, count, created bool, src sources) scraper.Factory {
 	const countName, createdName = "system.processes.count", "system.processes.created"
-	return decorate(inner, []string{countName, createdName}, nil, func(ctx context.Context, md pmetric.Metrics, enabled map[string]bool) error {
+	return decorate(inner, []string{countName, createdName}, nil, stateless(func(ctx context.Context, md pmetric.Metrics, enabled map[string]bool) error {
 		wantCount := count && enabled[countName] && !has(md, countName)
 		wantCreated := created && enabled[createdName] && !has(md, createdName)
 		if !wantCount && !wantCreated {
@@ -340,7 +367,7 @@ func decorateProcesses(inner scraper.Factory, count, created bool, src sources) 
 			dp.SetIntValue(int64(misc.ProcsCreated))
 		}
 		return nil
-	})
+	}))
 }
 
 // decorateFilesystem appends system.filesystem.inodes.usage on DragonFly, where contrib's build
@@ -348,7 +375,7 @@ func decorateProcesses(inner scraper.Factory, count, created bool, src sources) 
 // contrib's own output, which its include and exclude filters already applied to.
 func decorateFilesystem(inner scraper.Factory, src sources) scraper.Factory {
 	const name = "system.filesystem.inodes.usage"
-	return decorate(inner, []string{name}, nil, func(ctx context.Context, md pmetric.Metrics, enabled map[string]bool) error {
+	return decorate(inner, []string{name}, nil, stateless(func(ctx context.Context, md pmetric.Metrics, enabled map[string]bool) error {
 		if !enabled[name] || has(md, name) {
 			return nil
 		}
@@ -403,98 +430,355 @@ func decorateFilesystem(inner scraper.Factory, src sources) scraper.Factory {
 			}
 		}
 		return nil
-	})
+	}))
 }
 
 // decorateProcess fills in, per process in contrib's output (keyed on process.pid):
-//   - cpuAndNames (OpenBSD, NetBSD, DragonFly): process.cpu.time and the empty or missing name, path
-//     and command resource attributes the user enabled, which contrib's build there leaves as no-ops
-//     though the fork reads them. Contrib's include and exclude name filters still see empty names.
-//   - ctxSwitches (all four BSDs): process.context_switches, which contrib reads per thread on Linux
-//     only; the fork reports the process's rusage counters.
+//   - cpuAndNames (OpenBSD, NetBSD, DragonFly, Solaris, illumos): process.cpu.time,
+//     process.cpu.utilization and the empty or missing name, path and command resource attributes
+//     the user enabled, which contrib's build there leaves as no-ops though the fork reads them.
+//     Contrib's include and exclude name filters still see empty names.
+//   - ctxSwitches: process.context_switches, which contrib reads per thread on Linux only; the fork
+//     reports the process's own counters (rusage on the BSDs, prusage on Solaris and illumos).
 //
 // process.paging.faults is re-enabled after contrib's Linux-only warn-and-disable, since contrib's
-// own generic read works with the fork's rusage page faults.
+// own generic read works with the fork's page faults.
 func decorateProcess(inner scraper.Factory, cpuAndNames, ctxSwitches bool, src sources) scraper.Factory {
-	const cpuName, csName, pfName = "process.cpu.time", "process.context_switches", "process.paging.faults"
+	const cpuName, utilName, csName, pfName = "process.cpu.time", "process.cpu.utilization", "process.context_switches", "process.paging.faults"
 	const ra = "resource_attributes::"
 	names := []string{"process.executable.name", "process.executable.path", "process.command", "process.command_line"}
-	watch := []string{cpuName, csName}
+	watch := []string{cpuName, utilName, csName}
 	for _, n := range names {
 		watch = append(watch, ra+n)
 	}
-	return decorate(inner, watch, []string{pfName}, func(ctx context.Context, md pmetric.Metrics, enabled map[string]bool) error {
-		wantCPU := cpuAndNames && enabled[cpuName]
-		wantCS := ctxSwitches && enabled[csName]
-		if !cpuAndNames && !wantCS {
-			return nil
+	return decorate(inner, watch, []string{pfName}, func() scrapeFunc {
+		// The previous cpu times of each process, for utilization. Keyed on pid, and reset when the
+		// pid's create time changes (pid reuse).
+		type sample struct {
+			createTimeMs int64
+			times        cpu.TimesStat
+			at           time.Time
 		}
-		now := pcommon.NewTimestampFromTime(time.Now())
-		rms := md.ResourceMetrics()
-		for i := 0; i < rms.Len(); i++ {
-			rm := rms.At(i)
-			pidVal, ok := rm.Resource().Attributes().Get("process.pid")
-			if !ok {
-				continue
+		var mu sync.Mutex
+		prev := map[int64]sample{}
+		return func(ctx context.Context, md pmetric.Metrics, enabled map[string]bool) error {
+			wantCPU := cpuAndNames && enabled[cpuName]
+			wantUtil := cpuAndNames && enabled[utilName]
+			wantCS := ctxSwitches && enabled[csName]
+			if !cpuAndNames && !wantCS {
+				return nil
 			}
-			pid := pidVal.Int()
-			if pid < 0 || pid > math.MaxInt32 {
-				continue
+			mu.Lock()
+			defer mu.Unlock()
+			var logical int
+			if wantUtil {
+				n, err := src.logicalCPUs(ctx)
+				if err != nil || n < 1 {
+					wantUtil = false
+				}
+				logical = n
 			}
-			d, err := src.proc(ctx, int32(pid))
-			if err != nil {
-				continue // the process exited since contrib's read
-			}
-			if cpuAndNames {
-				attrs := rm.Resource().Attributes()
-				for k, v := range map[string]string{
-					"process.executable.name": d.name,
-					"process.executable.path": d.exe,
-					"process.command":         d.cmdline,
-					"process.command_line":    d.cmdline,
-				} {
-					if cur, ok := attrs.Get(k); enabled[ra+k] && (!ok || cur.Str() == "") && v != "" {
-						attrs.PutStr(k, v)
+			nowTime := src.now()
+			now := pcommon.NewTimestampFromTime(nowTime)
+			seen := map[int64]bool{}
+			rms := md.ResourceMetrics()
+			for i := 0; i < rms.Len(); i++ {
+				rm := rms.At(i)
+				pidVal, ok := rm.Resource().Attributes().Get("process.pid")
+				if !ok {
+					continue
+				}
+				pid := pidVal.Int()
+				if pid < 0 || pid > math.MaxInt32 {
+					continue
+				}
+				d, err := src.proc(ctx, int32(pid))
+				if err != nil {
+					continue // the process exited since contrib's read
+				}
+				if cpuAndNames {
+					attrs := rm.Resource().Attributes()
+					for k, v := range map[string]string{
+						"process.executable.name": d.name,
+						"process.executable.path": d.exe,
+						"process.command":         d.cmdline,
+						"process.command_line":    d.cmdline,
+					} {
+						if cur, ok := attrs.Get(k); enabled[ra+k] && (!ok || cur.Str() == "") && v != "" {
+							attrs.PutStr(k, v)
+						}
+					}
+				}
+				if rm.ScopeMetrics().Len() == 0 {
+					rm.ScopeMetrics().AppendEmpty().Scope().SetName(scopePrefix + "processscraper")
+				}
+				ms := rm.ScopeMetrics().At(0).Metrics()
+				var start pcommon.Timestamp
+				if d.createTimeMs > 0 {
+					start = pcommon.NewTimestampFromTime(time.UnixMilli(d.createTimeMs))
+				}
+				if wantCPU && d.times != nil && !rmHas(rm, cpuName) {
+					dps := newSum(ms, cpuName, "Total CPU seconds broken down by different states.", "s", true)
+					for _, st := range []struct {
+						state string
+						v     float64
+					}{{"user", d.times.User}, {"system", d.times.System}} {
+						dp := dps.AppendEmpty()
+						dp.SetStartTimestamp(start)
+						dp.SetTimestamp(now)
+						dp.SetDoubleValue(st.v)
+						dp.Attributes().PutStr("state", st.state)
+					}
+				}
+				if wantUtil && d.times != nil {
+					seen[pid] = true
+					last, ok := prev[pid]
+					prev[pid] = sample{createTimeMs: d.createTimeMs, times: *d.times, at: nowTime}
+					elapsed := nowTime.Sub(last.at).Seconds()
+					if ok && last.createTimeMs == d.createTimeMs && elapsed > 0 && !rmHas(rm, utilName) {
+						dps := newGauge(ms, utilName, "Percentage of total CPU time used by the process since last scrape, expressed as a value between 0 and 1.", "1")
+						for _, st := range []struct {
+							state     string
+							cur, last float64
+						}{{"user", d.times.User, last.times.User}, {"system", d.times.System, last.times.System}} {
+							dp := dps.AppendEmpty()
+							dp.SetTimestamp(now)
+							dp.SetDoubleValue((st.cur - st.last) / elapsed / float64(logical))
+							dp.Attributes().PutStr("state", st.state)
+						}
+					}
+				}
+				if wantCS && d.ctxSwitches != nil && !rmHas(rm, csName) {
+					dps := newSum(ms, csName, "Number of times the process has been context switched.", "{count}", true)
+					for _, st := range []struct {
+						kind string
+						v    int64
+					}{{"involuntary", d.ctxSwitches.Involuntary}, {"voluntary", d.ctxSwitches.Voluntary}} {
+						dp := dps.AppendEmpty()
+						dp.SetStartTimestamp(start)
+						dp.SetTimestamp(now)
+						dp.SetIntValue(st.v)
+						dp.Attributes().PutStr("type", st.kind)
 					}
 				}
 			}
-			if rm.ScopeMetrics().Len() == 0 {
-				rm.ScopeMetrics().AppendEmpty().Scope().SetName(scopePrefix + "processscraper")
-			}
-			ms := rm.ScopeMetrics().At(0).Metrics()
-			var start pcommon.Timestamp
-			if d.createTimeMs > 0 {
-				start = pcommon.NewTimestampFromTime(time.UnixMilli(d.createTimeMs))
-			}
-			if wantCPU && d.times != nil && !rmHas(rm, cpuName) {
-				dps := newSum(ms, cpuName, "Total CPU seconds broken down by different states.", "s", true)
-				for _, st := range []struct {
-					state string
-					v     float64
-				}{{"user", d.times.User}, {"system", d.times.System}} {
-					dp := dps.AppendEmpty()
-					dp.SetStartTimestamp(start)
-					dp.SetTimestamp(now)
-					dp.SetDoubleValue(st.v)
-					dp.Attributes().PutStr("state", st.state)
+			for pid := range prev {
+				if !seen[pid] {
+					delete(prev, pid)
 				}
 			}
-			if wantCS && d.ctxSwitches != nil && !rmHas(rm, csName) {
-				dps := newSum(ms, csName, "Number of times the process has been context switched.", "{count}", true)
-				for _, st := range []struct {
-					kind string
-					v    int64
-				}{{"involuntary", d.ctxSwitches.Involuntary}, {"voluntary", d.ctxSwitches.Voluntary}} {
-					dp := dps.AppendEmpty()
-					dp.SetStartTimestamp(start)
-					dp.SetTimestamp(now)
-					dp.SetIntValue(st.v)
-					dp.Attributes().PutStr("type", st.kind)
+			return nil
+		}
+	})
+}
+
+// decorateCPU fills in what contrib's cpu scraper build for this OS leaves out:
+//   - freq (NetBSD, DragonFly): system.cpu.frequency, which contrib reports only where upstream
+//     gopsutil's cpu.Info has a clock rate. The fork reads machdep.tsc_freq (NetBSD x86) and
+//     hw.clockrate (DragonFly). Like contrib on FreeBSD and OpenBSD, every logical CPU gets the
+//     one system rate.
+//   - nice (DragonFly): the nice state of system.cpu.time and system.cpu.utilization, which the
+//     fork reads from kern.cp_time but contrib's DragonFly build does not record.
+func decorateCPU(inner scraper.Factory, freq, nice bool, src sources) scraper.Factory {
+	const timeName, utilName, freqName = "system.cpu.time", "system.cpu.utilization", "system.cpu.frequency"
+	return decorate(inner, []string{timeName, utilName, freqName}, nil, func() scrapeFunc {
+		var mu sync.Mutex
+		var prev map[string]cpu.TimesStat
+		return func(ctx context.Context, md pmetric.Metrics, enabled map[string]bool) error {
+			if freq && enabled[freqName] && !has(md, freqName) {
+				if err := appendCPUFrequency(ctx, md, src); err != nil {
+					return err
+				}
+			}
+			if !nice || (!enabled[timeName] && !enabled[utilName]) {
+				return nil
+			}
+			times, err := src.cpuTimes(ctx)
+			if err != nil {
+				return err
+			}
+			mu.Lock()
+			last := prev
+			prev = make(map[string]cpu.TimesStat, len(times))
+			for _, t := range times {
+				prev[t.CPU] = t
+			}
+			mu.Unlock()
+			if m, ok := findMetric(md, timeName); ok && m.Type() == pmetric.MetricTypeSum && !hasState(m.Sum().DataPoints(), "nice") {
+				appendNice(m.Sum().DataPoints(), times, func(t cpu.TimesStat) (float64, bool) { return t.Nice, true })
+			}
+			if m, ok := findMetric(md, utilName); ok && last != nil && m.Type() == pmetric.MetricTypeGauge && !hasState(m.Gauge().DataPoints(), "nice") {
+				appendNice(m.Gauge().DataPoints(), times, func(t cpu.TimesStat) (float64, bool) {
+					p, ok := last[t.CPU]
+					elapsed := t.Total() - p.Total()
+					if !ok || elapsed <= 0 {
+						return 0, false
+					}
+					return (t.Nice - p.Nice) / elapsed, true
+				})
+			}
+			return nil
+		}
+	})
+}
+
+func appendCPUFrequency(ctx context.Context, md pmetric.Metrics, src sources) error {
+	info, err := src.cpuInfo(ctx)
+	if err != nil {
+		return err
+	}
+	if len(info) == 0 || info[0].Mhz <= 0 {
+		return nil // no clock rate on this host
+	}
+	logical, err := src.logicalCPUs(ctx)
+	if err != nil {
+		return err
+	}
+	now := pcommon.NewTimestampFromTime(src.now())
+	dps := newGauge(firstScope(md, scopePrefix+"cpuscraper"), "system.cpu.frequency", "Current frequency of the CPU core in Hz.", "Hz")
+	for i := range logical {
+		dp := dps.AppendEmpty()
+		dp.SetTimestamp(now)
+		dp.SetDoubleValue(info[0].Mhz * 1e6)
+		dp.Attributes().PutStr("cpu", fmt.Sprintf("cpu%d", i))
+	}
+	return nil
+}
+
+// appendNice adds a nice point per CPU, with the timestamps of contrib's own points.
+func appendNice(dps pmetric.NumberDataPointSlice, times []cpu.TimesStat, value func(cpu.TimesStat) (float64, bool)) {
+	if dps.Len() == 0 {
+		return
+	}
+	startTs, ts := dps.At(0).StartTimestamp(), dps.At(0).Timestamp()
+	for _, t := range times {
+		v, ok := value(t)
+		if !ok {
+			continue
+		}
+		dp := dps.AppendEmpty()
+		dp.SetStartTimestamp(startTs)
+		dp.SetTimestamp(ts)
+		dp.SetDoubleValue(v)
+		dp.Attributes().PutStr("cpu", t.CPU)
+		dp.Attributes().PutStr("state", "nice")
+	}
+}
+
+func hasState(dps pmetric.NumberDataPointSlice, state string) bool {
+	for i := 0; i < dps.Len(); i++ {
+		if v, ok := dps.At(i).Attributes().Get("state"); ok && v.Str() == state {
+			return true
+		}
+	}
+	return false
+}
+
+// decoratePaging repairs system.paging.utilization where contrib divides by a swap total it never
+// read: its non-Linux, non-Windows build leaves the total at zero, so every point is +Inf or NaN.
+// The values are recomputed from contrib's own system.paging.usage points of the same scrape, or,
+// when the user turned usage off, from the fork's swap totals. With no swap configured the metric
+// is dropped, since there is nothing to divide by. Points that are already finite are left alone,
+// so a contrib with the fix turns this into a no-op.
+func decoratePaging(inner scraper.Factory, src sources) scraper.Factory {
+	const usageName, utilName = "system.paging.usage", "system.paging.utilization"
+	return decorate(inner, nil, nil, stateless(func(ctx context.Context, md pmetric.Metrics, _ map[string]bool) error {
+		util, ok := findMetric(md, utilName)
+		if !ok || util.Type() != pmetric.MetricTypeGauge {
+			return nil
+		}
+		dps := util.Gauge().DataPoints()
+		finite := true
+		for i := 0; i < dps.Len(); i++ {
+			if v := dps.At(i).DoubleValue(); math.IsNaN(v) || math.IsInf(v, 0) {
+				finite = false
+			}
+		}
+		if finite {
+			return nil
+		}
+		attr := func(a pcommon.Map, k string) string { v, _ := a.Get(k); return v.Str() }
+		byDevice := map[string]map[string]float64{}
+		if usage, ok := findMetric(md, usageName); ok && usage.Type() == pmetric.MetricTypeSum {
+			udps := usage.Sum().DataPoints()
+			for i := 0; i < udps.Len(); i++ {
+				a := udps.At(i).Attributes()
+				dev := attr(a, "device")
+				if byDevice[dev] == nil {
+					byDevice[dev] = map[string]float64{}
+				}
+				byDevice[dev][attr(a, "state")] = float64(udps.At(i).IntValue())
+			}
+		}
+		var readErr error
+		dps.RemoveIf(func(dp pmetric.NumberDataPoint) bool {
+			dev := attr(dp.Attributes(), "device")
+			states, ok := byDevice[dev]
+			if !ok {
+				if readErr != nil {
+					return false
+				}
+				vm, err := src.swap(ctx)
+				if err != nil {
+					readErr = err
+					return false
+				}
+				used := uint64(0)
+				if vm.SwapTotal > vm.SwapFree+vm.SwapCached {
+					used = vm.SwapTotal - vm.SwapFree - vm.SwapCached
+				}
+				states = map[string]float64{"used": float64(used), "free": float64(vm.SwapFree), "cached": float64(vm.SwapCached)}
+				byDevice[dev] = states
+			}
+			var total float64
+			for _, v := range states {
+				total += v
+			}
+			if total <= 0 {
+				return true
+			}
+			dp.SetDoubleValue(states[attr(dp.Attributes(), "state")] / total)
+			return false
+		})
+		if dps.Len() == 0 {
+			removeMetric(md, utilName)
+		}
+		return readErr
+	}))
+}
+
+func findMetric(md pmetric.Metrics, name string) (pmetric.Metric, bool) {
+	rms := md.ResourceMetrics()
+	for i := 0; i < rms.Len(); i++ {
+		sms := rms.At(i).ScopeMetrics()
+		for j := 0; j < sms.Len(); j++ {
+			ms := sms.At(j).Metrics()
+			for k := 0; k < ms.Len(); k++ {
+				if ms.At(k).Name() == name {
+					return ms.At(k), true
 				}
 			}
 		}
-		return nil
-	})
+	}
+	return pmetric.Metric{}, false
+}
+
+func removeMetric(md pmetric.Metrics, name string) {
+	rms := md.ResourceMetrics()
+	for i := 0; i < rms.Len(); i++ {
+		sms := rms.At(i).ScopeMetrics()
+		for j := 0; j < sms.Len(); j++ {
+			sms.At(j).Metrics().RemoveIf(func(m pmetric.Metric) bool { return m.Name() == name })
+		}
+	}
+}
+
+func newGauge(ms pmetric.MetricSlice, name, desc, unit string) pmetric.NumberDataPointSlice {
+	m := ms.AppendEmpty()
+	m.SetName(name)
+	m.SetDescription(desc)
+	m.SetUnit(unit)
+	return m.SetEmptyGauge().DataPoints()
 }
 
 func rmHas(rm pmetric.ResourceMetrics, name string) bool {

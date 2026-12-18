@@ -23,6 +23,7 @@ import (
 	"github.com/shirou/gopsutil/v4/cpu"
 	"github.com/shirou/gopsutil/v4/disk"
 	"github.com/shirou/gopsutil/v4/load"
+	"github.com/shirou/gopsutil/v4/mem"
 	"github.com/shirou/gopsutil/v4/process"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -90,6 +91,15 @@ func fakeSources() sources {
 				ctxSwitches:  &process.NumCtxSwitchesStat{Voluntary: 10, Involuntary: 3},
 			}, nil
 		},
+		cpuTimes: func(context.Context) ([]cpu.TimesStat, error) {
+			return []cpu.TimesStat{{CPU: "cpu0", Nice: 3}}, nil
+		},
+		cpuInfo:     func(context.Context) ([]cpu.InfoStat, error) { return []cpu.InfoStat{{Mhz: 2500}}, nil },
+		logicalCPUs: func(context.Context) (int, error) { return 2, nil },
+		swap: func(context.Context) (*mem.VirtualMemoryStat, error) {
+			return &mem.VirtualMemoryStat{SwapTotal: 1000, SwapFree: 250, SwapCached: 50}, nil
+		},
+		now: time.Now,
 	}
 }
 
