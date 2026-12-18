@@ -53,10 +53,8 @@ echo "$SPLITS" | while read -r product config dist; do
 		err "$main: checksum.extra_files must list ./$dist/*.tar.gz"
 	section "$main" release | grep -qF "glob: \"./$dist/*\"" ||
 		err "$main: release.extra_files must list ./$dist/*"
-	# The slim build uploads nothing extra to GCS.
-	if section "$main" blobs | grep -q 'extra_files:'; then
-		section "$main" blobs | grep -qF "glob: \"./$dist/*\"" ||
-			err "$main: blobs extra_files must list ./$dist/*"
-	fi
+	# Every UNIX archive goes to GCS too, the slim build's included.
+	section "$main" blobs | grep -qF "glob: \"./$dist/*\"" ||
+		err "$main: blobs extra_files must list ./$dist/*"
 	[ "$fail" -eq 0 ] || exit 1
 done

@@ -406,12 +406,15 @@ release:
 
 # The slim build shares the full build's bucket and version directory. Its files carry the
 # -slim name, so nothing collides. The install scripts and gpg-keys.tar.gz are uploaded by the
-# full build only, they serve both builds.
+# full build only, they serve both builds. The BSD archives are built outside goreleaser's
+# dist, so they are listed here, as in the full build, for install_unix.sh to find them.
 # https://console.cloud.google.com/storage/browser/dbdot-release
 blobs:
   - provider: gs
     bucket: dbdot-release
     directory: "v{{ .Version }}"
+    extra_files:
+      - glob: "./bsd-dist/*"
 
 # Slim RC tags (slim/vX.Y.Z-rc.N) of earlier slim-only releases. Skip them when
 # looking up the previous tag, so the changelog covers everything since the last
