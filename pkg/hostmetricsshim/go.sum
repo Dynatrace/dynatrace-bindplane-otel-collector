@@ -95,8 +95,8 @@ github.com/modern-go/concurrent v0.0.0-20180306012644-bacd9c7ef1dd/go.mod h1:6dJ
 github.com/modern-go/reflect2 v1.0.2/go.mod h1:yWuevngMOJpCy52FWWMvUC8ws7m/LJsjYzDa0/r8luk=
 github.com/modern-go/reflect2 v1.0.3-0.20250322232337-35a7c28c31ee h1:W5t00kpgFdJifH4BDsTlE89Zl93FEloxaWZfGcifgq8=
 github.com/modern-go/reflect2 v1.0.3-0.20250322232337-35a7c28c31ee/go.mod h1:yWuevngMOJpCy52FWWMvUC8ws7m/LJsjYzDa0/r8luk=
-github.com/observIQ/gopsutil/v4 v4.0.0-20261211171723-658c857ed73d h1:GlBVQcIszNjX1XXuS+iujixyRrNmvpCIBdboRxedTSg=
-github.com/observIQ/gopsutil/v4 v4.0.0-20261211171723-658c857ed73d/go.mod h1:hBBe7kP+fLoN6mB78ZXDHZ2sYFI25yHyrErDVCvNb2M=
+github.com/observIQ/gopsutil/v4 v4.0.0-20261218021326-279fdce9db74 h1:ohehQTjRQewWAPV8qt6PpesyFcyHG3YoEjqOtSNc0TE=
+github.com/observIQ/gopsutil/v4 v4.0.0-20261218021326-279fdce9db74/go.mod h1:hBBe7kP+fLoN6mB78ZXDHZ2sYFI25yHyrErDVCvNb2M=
 github.com/observiq/opentelemetry-collector-contrib/receiver/hostmetricsreceiver v0.0.0-20261210011051-07d9ce560f06 h1:3r7jYo0MAxh60p5QjVnxHaExPxmQ6/cwCdZCeWMlZo4=
 github.com/observiq/opentelemetry-collector-contrib/receiver/hostmetricsreceiver v0.0.0-20261210011051-07d9ce560f06/go.mod h1:YdF31V2M/JX705cX0G3JRXjZcnBvJXb/jnyhabIt28o=
 github.com/open-telemetry/opentelemetry-collector-contrib/internal/common v0.166.0 h1:amgvicJa9i9tARjRJZSe4jfe9AyGp3gUYLeXyT/C81s=
