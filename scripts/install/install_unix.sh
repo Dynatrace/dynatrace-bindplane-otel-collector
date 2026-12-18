@@ -954,9 +954,7 @@ resolve_alternate_cmd()
 # root.
 unprivileged_check()
 {
-  # Only the full build's package runs the collector as an unprivileged user
-  # with a sudoers drop-in. The slim package still runs it as root.
-  if [ "$build" != "full" ] || [ "$SVC_PRE" != "systemctl" ]; then
+  if [ "$SVC_PRE" != "systemctl" ]; then
     return 0
   fi
   case "$DBDOT_UNPRIVILEGED" in
