@@ -97,8 +97,8 @@ github.com/modern-go/reflect2 v1.0.3-0.20250322232337-35a7c28c31ee h1:W5t00kpgFd
 github.com/modern-go/reflect2 v1.0.3-0.20250322232337-35a7c28c31ee/go.mod h1:yWuevngMOJpCy52FWWMvUC8ws7m/LJsjYzDa0/r8luk=
 github.com/observIQ/gopsutil/v4 v4.0.0-20261218132812-f35879c9c70b h1:eZcI56PPcCirCSCq9nDiJOx1PUl/cbTYcHa7lYbSk4E=
 github.com/observIQ/gopsutil/v4 v4.0.0-20261218132812-f35879c9c70b/go.mod h1:hBBe7kP+fLoN6mB78ZXDHZ2sYFI25yHyrErDVCvNb2M=
-github.com/observiq/opentelemetry-collector-contrib/receiver/hostmetricsreceiver v0.0.0-20261218044723-b297e1929aaa h1:VlYTtP0PTlW61akVI+24AL8R7ujd3oEkoZSvrrhcHZ8=
-github.com/observiq/opentelemetry-collector-contrib/receiver/hostmetricsreceiver v0.0.0-20261218044723-b297e1929aaa/go.mod h1:yX5CmRu+1gYSzeapX8LYapuekg3vSgMFoBWr1bwEC9U=
+github.com/observiq/opentelemetry-collector-contrib/receiver/hostmetricsreceiver v0.0.0-20261218133420-96aeb920448a h1:+r0ZmtavoRTSsJIm0w9gAJNVWYFoYzYRXESBVUD5ido=
+github.com/observiq/opentelemetry-collector-contrib/receiver/hostmetricsreceiver v0.0.0-20261218133420-96aeb920448a/go.mod h1:yX5CmRu+1gYSzeapX8LYapuekg3vSgMFoBWr1bwEC9U=
 github.com/open-telemetry/opentelemetry-collector-contrib/internal/common v0.167.0 h1:BJFaD+ZUCGI+pYJ9yx0uY8oRlUuglgd1r3Ak7/EU0AE=
 github.com/open-telemetry/opentelemetry-collector-contrib/internal/common v0.167.0/go.mod h1:WOE/ASAiqzxJhlHrRWn5Tq8/rOs2P8FQCSAudxq2M+g=
 github.com/open-telemetry/opentelemetry-collector-contrib/internal/coreinternal v0.167.0 h1:GNiZvutH8zXj4lduQC8LKBlE22C6oaAGvdEli+bFxrI=

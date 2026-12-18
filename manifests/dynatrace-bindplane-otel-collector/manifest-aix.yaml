@@ -136,12 +136,11 @@ replaces:
   - github.com/open-telemetry/opentelemetry-collector-contrib/receiver/jmxreceiver => github.com/observiq/opentelemetry-collector-contrib/receiver/jmxreceiver v0.0.0-20261215190549-83f4c358a255
 
   # TEST BUILD ONLY (dylanmyers/unix-testing): host metrics and file stats from the Bindplane contrib fork
-  # branch dylanmyers/hostmetrics-combined-test-v0.167 at b297e1929aaa: the OTel v0.167.0 tag (which has the merged
-  # #54118) plus Dylan's open upstream PRs #54112 #54123 #54129 #54131 #54216 #54220 #54223 #54262. The
-  # test-shim: commits of the v0.166 branch are not carried; the in-repo hostmetricsshim package covers those gaps.
+  # branch dylanmyers/hostmetrics-combined-test-v0.167 at 96aeb920448a: the OTel v0.167.0 tag plus Dylan's upstream PRs
+  # not in that tag: #54131 #54262 #54223 #54220 #54216 #54123 #54129 #54112. The in-repo hostmetricsshim package covers the remaining gaps.
   # https://github.com/observIQ/opentelemetry-collector-contrib/tree/dylanmyers/hostmetrics-combined-test-v0.167
-  - github.com/open-telemetry/opentelemetry-collector-contrib/receiver/hostmetricsreceiver => github.com/observiq/opentelemetry-collector-contrib/receiver/hostmetricsreceiver v0.0.0-20261218044723-b297e1929aaa
-  - github.com/open-telemetry/opentelemetry-collector-contrib/receiver/filestatsreceiver => github.com/observiq/opentelemetry-collector-contrib/receiver/filestatsreceiver v0.0.0-20261218044723-b297e1929aaa
+  - github.com/open-telemetry/opentelemetry-collector-contrib/receiver/hostmetricsreceiver => github.com/observiq/opentelemetry-collector-contrib/receiver/hostmetricsreceiver v0.0.0-20261218133420-96aeb920448a
+  - github.com/open-telemetry/opentelemetry-collector-contrib/receiver/filestatsreceiver => github.com/observiq/opentelemetry-collector-contrib/receiver/filestatsreceiver v0.0.0-20261218133420-96aeb920448a
 
   # AIX host metrics come from the Bindplane gopsutil fork, which is maintained permanently.
   # Fork master at f35879c9c70b (includes the Solaris and illumos process reads).
