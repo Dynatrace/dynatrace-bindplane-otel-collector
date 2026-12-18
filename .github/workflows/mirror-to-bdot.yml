@@ -3,26 +3,56 @@ name: Mirror merged PR to BDOT
 # When a PR merges, open a tracking issue on observIQ/bindplane-otel-collector
 # asking the author to mirror the change over to BDOT. Skipped for the
 # `dbdot-only` label and for PRs authored by renovate.
+#
+# Triggered by the push to main rather than pull_request_target, which GitHub
+# restricts on public repositories. The merged PR is looked up from the commit.
 on:
-  pull_request_target:
-    types: [closed]
+  push:
     branches: [main]
 
-# Only metadata is read here; the PR's code is never checked out or run, so
-# pull_request_target is safe and gives the job access to the App secrets.
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   open-mirror-issue:
     runs-on: ubuntu-latest
-    if: >-
-      github.event.pull_request.merged == true &&
-      github.event.pull_request.user.login != 'renovate[bot]' &&
-      !contains(github.event.pull_request.labels.*.name, 'dbdot-only')
     steps:
+      # Find the PR merged as this commit and decide whether it needs a mirror issue.
+      - name: Find merged PR
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          pr="$(gh api "repos/${REPO}/commits/${SHA}/pulls" \
+            --jq "[.[] | select(.merged_at != null and .merge_commit_sha == \"${SHA}\" and .base.ref == \"main\")][0] // empty")"
+
+          if [ -z "${pr}" ]; then
+            echo "No merged PR for ${SHA}; skipping."
+            echo "mirror=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          author="$(jq -r '.user.login' <<<"${pr}")"
+          if [ "${author}" = "renovate[bot]" ] || jq -e '[.labels[].name] | index("dbdot-only")' <<<"${pr}" >/dev/null; then
+            echo "PR is from renovate or labelled dbdot-only; skipping."
+            echo "mirror=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          {
+            echo "mirror=true"
+            echo "number=$(jq -r '.number' <<<"${pr}")"
+            echo "title=$(jq -r '.title' <<<"${pr}")"
+            echo "url=$(jq -r '.html_url' <<<"${pr}")"
+            echo "author=${author}"
+          } >> "$GITHUB_OUTPUT"
+
       # Mint a short-lived token for the GitHub App, scoped to the BDOT repo.
       - name: Generate BDOT token
+        if: steps.pr.outputs.mirror == 'true'
         id: bdot-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
@@ -32,12 +62,13 @@ jobs:
           repositories: bindplane-otel-collector
 
       - name: Open mirror issue on BDOT
+        if: steps.pr.outputs.mirror == 'true'
         env:
           GH_TOKEN: ${{ steps.bdot-token.outputs.token }}
-          PR_TITLE: ${{ github.event.pull_request.title }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_URL: ${{ github.event.pull_request.html_url }}
-          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_TITLE: ${{ steps.pr.outputs.title }}
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
+          PR_URL: ${{ steps.pr.outputs.url }}
+          PR_AUTHOR: ${{ steps.pr.outputs.author }}
         run: |
           body="$(cat <<EOF
           @${PR_AUTHOR}, your change was just merged into \`dynatrace-bindplane-otel-collector\` and should be mirrored over to BDOT.
