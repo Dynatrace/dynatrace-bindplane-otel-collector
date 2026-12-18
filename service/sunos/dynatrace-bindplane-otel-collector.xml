@@ -1,0 +1,47 @@
+<?xml version="1.0"?>
+<!DOCTYPE service_bundle SYSTEM "/usr/share/lib/xml/dtd/service_bundle.dtd.1">
+<!--
+  SMF manifest for the Dynatrace Bindplane Distribution of OpenTelemetry Collector.
+  Oracle Solaris 11.4 and illumos.
+
+  install_unix.sh sets the service name, install directory, binary and runtime user of the
+  install on the lines that carry them, writes the result to /lib/svc/manifest/site and
+  imports it. svc.startd runs the collector as a child process (startd/duration child) and
+  starts it again whenever it exits.
+-->
+<service_bundle type="manifest" name="dynatrace-bindplane-otel-collector">
+  <service name="application/dynatrace-bindplane-otel-collector" type="service" version="1">
+    <create_default_instance enabled="false"/>
+    <single_instance/>
+
+    <dependency name="network" grouping="require_all" restart_on="error" type="service">
+      <service_fmri value="svc:/milestone/network:default"/>
+    </dependency>
+    <dependency name="filesystem-local" grouping="require_all" restart_on="error" type="service">
+      <service_fmri value="svc:/system/filesystem/local:default"/>
+    </dependency>
+
+    <!-- The collector reads manager.yaml and logging.yaml from its working directory. -->
+    <exec_method type="method" name="start" exec="/opt/dynatrace-bindplane-otel-collector/dynatrace-bindplane-otel-collector --config /opt/dynatrace-bindplane-otel-collector/config.yaml" timeout_seconds="60">
+      <method_context working_directory="/opt/dynatrace-bindplane-otel-collector">
+        <method_credential user="dbdot" group="dbdot"/>
+        <method_environment>
+          <envvar name="BINDPLANE_COLLECTOR_HOME" value="/opt/dynatrace-bindplane-otel-collector"/>
+          <envvar name="BINDPLANE_COLLECTOR_STORAGE" value="/opt/dynatrace-bindplane-otel-collector/storage"/>
+        </method_environment>
+      </method_context>
+    </exec_method>
+    <exec_method type="method" name="stop" exec=":kill" timeout_seconds="60"/>
+
+    <property_group name="startd" type="framework">
+      <propval name="duration" type="astring" value="child"/>
+    </property_group>
+
+    <stability value="Unstable"/>
+    <template>
+      <common_name>
+        <loctext xml:lang="C">Dynatrace Bindplane Distribution of OpenTelemetry Collector</loctext>
+      </common_name>
+    </template>
+  </service>
+</service_bundle>
