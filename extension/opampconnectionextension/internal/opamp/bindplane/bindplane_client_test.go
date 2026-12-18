@@ -1763,10 +1763,16 @@ func TestClient_SetCustomCapabilities(t *testing.T) {
 			expected: []string{"com.example.custom"},
 		},
 		{
-			desc:     "reporter capabilities appended, duplicates dropped",
+			desc:     "reporter capabilities merged, duplicates dropped",
 			client:   []string{measurements.ReportMeasurementsV1Capability, topologyprocessor.ReportTopologyCapability},
 			supplied: []string{"com.example.custom", topologyprocessor.ReportTopologyCapability},
-			expected: []string{"com.example.custom", topologyprocessor.ReportTopologyCapability, measurements.ReportMeasurementsV1Capability},
+			expected: []string{measurements.ReportMeasurementsV1Capability, topologyprocessor.ReportTopologyCapability, "com.example.custom"},
+		},
+		{
+			desc:     "sorted whatever the supplied order",
+			client:   []string{"com.example.m"},
+			supplied: []string{"com.example.z", "com.example.a"},
+			expected: []string{"com.example.a", "com.example.m", "com.example.z"},
 		},
 	}
 	for _, tc := range testCases {

@@ -379,6 +379,9 @@ func (c *Client) Disconnect(ctx context.Context) error {
 // to the underlying OpAMP client. This lets the opamp_connection
 // extension's registry request its own capability set without clobbering
 // the measurements and topology capabilities the Bindplane client requires.
+//
+// The merged list is sorted, so that the same set of capabilities is always
+// advertised in the same order, whatever order the caller supplies them in.
 func (c *Client) SetCustomCapabilities(customCapabilities *protobufs.CustomCapabilities) error {
 	merged := append([]string(nil), customCapabilities.GetCapabilities()...)
 	for _, capability := range c.customCapabilities {
@@ -386,6 +389,7 @@ func (c *Client) SetCustomCapabilities(customCapabilities *protobufs.CustomCapab
 			merged = append(merged, capability)
 		}
 	}
+	slices.Sort(merged)
 	return c.opampClient.SetCustomCapabilities(&protobufs.CustomCapabilities{
 		Capabilities: merged,
 	})
