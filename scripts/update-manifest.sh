@@ -45,6 +45,7 @@ manifests/dynatrace-bindplane-otel-collector/manifest-freebsd.yaml \
 manifests/dynatrace-bindplane-otel-collector/manifest-openbsd.yaml \
 manifests/dynatrace-bindplane-otel-collector/manifest-netbsd.yaml \
 manifests/dynatrace-bindplane-otel-collector/manifest-dragonfly.yaml \
+manifests/dynatrace-bindplane-otel-collector/manifest-solaris.yaml \
 manifests/dynatrace-bindplane-otel-collector-slim/manifest-freebsd.yaml \
 manifests/dynatrace-bindplane-otel-collector-slim/manifest-openbsd.yaml \
 manifests/dynatrace-bindplane-otel-collector-slim/manifest-netbsd.yaml \
