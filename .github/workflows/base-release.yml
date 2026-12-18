@@ -467,18 +467,12 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-go-
 
-      - name: Grant access to private Dynatrace Go modules
-        uses: ./.github/actions/private-go-modules
-        with:
-          app-id: ${{ vars.PRIVATE_GO_MODULES_APP_ID }}
-          private-key: ${{ secrets.PRIVATE_GO_MODULES_APP_PRIVATE_KEY }}
-
       - name: Install ocb
         timeout-minutes: 10
         run: bash .github/scripts/retry.sh make install-ocb
 
       - name: Install cosign
-        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           cosign-release: ${{ env.COSIGN_VERSION }}
 
@@ -550,18 +544,12 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-go-
 
-      - name: Grant access to private Dynatrace Go modules
-        uses: ./.github/actions/private-go-modules
-        with:
-          app-id: ${{ vars.PRIVATE_GO_MODULES_APP_ID }}
-          private-key: ${{ secrets.PRIVATE_GO_MODULES_APP_PRIVATE_KEY }}
-
       - name: Install ocb
         timeout-minutes: 10
         run: bash .github/scripts/retry.sh make install-ocb
 
       - name: Install cosign
-        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           cosign-release: ${{ env.COSIGN_VERSION }}
 
