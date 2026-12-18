@@ -144,7 +144,7 @@ replaces:
   - github.com/open-telemetry/opentelemetry-collector-contrib/receiver/filestatsreceiver => github.com/observiq/opentelemetry-collector-contrib/receiver/filestatsreceiver v0.0.0-20261210011051-07d9ce560f06
 
   # AIX host metrics come from the Bindplane gopsutil fork, which is maintained permanently.
-  # Fork master 658c857ed73d (includes fork PRs #86, #87, #90 and #92).
+  # Fork branch dylanmyers/unix-shim-gaps at 279fdce9db74 (fork master plus the Solaris and illumos process reads).
   - github.com/shirou/gopsutil/v4 => github.com/observIQ/gopsutil/v4 v4.0.0-20261218021326-279fdce9db74
 
   # Holds the filter processor at v0.166.0 for a release. Without it, pluginreceiver's requirement raises it to v0.167.0.
