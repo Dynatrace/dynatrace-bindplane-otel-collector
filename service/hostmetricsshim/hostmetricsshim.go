@@ -14,8 +14,8 @@
 
 //go:build freebsd || openbsd || netbsd || dragonfly || solaris || illumos || aix
 
-// TEMPORARY, TEST BUILD ONLY. Copied next to main.go by `make agent` for the UNIX builds, so the
-// temporary host metrics shim (pkg/hostmetricsshim) is linked in. Remove with that package.
+// Copied next to main.go by `make agent` for the UNIX builds, so the host metrics shim
+// (pkg/hostmetricsshim) is linked in.
 
 package main
 
