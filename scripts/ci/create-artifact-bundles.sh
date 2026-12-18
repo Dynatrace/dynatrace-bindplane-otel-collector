@@ -20,6 +20,9 @@
 #   <product>-<version>-artifacts-darwin.tar.gz   macOS only
 #   <product>-<version>-artifacts-windows.tar.gz  Windows only
 #   <product>-<version>-artifacts-aix.tar.gz      AIX only
+#   <product>-<version>-artifacts-<os>.tar.gz     one per BSD, Solaris and illumos
+#                                                 OS (freebsd, openbsd, netbsd,
+#                                                 dragonfly, solaris, illumos)
 #
 # Bindplane merges per-platform bundles uploaded for the same version, so each
 # bundle is self-contained: it carries every artifact for its platforms, the
@@ -32,8 +35,10 @@
 # dynatrace-bindplane-otel-collector.
 #
 # Run from the repository root after goreleaser has populated ./dist, the
-# MSIs have been downloaded to the root, and the AIX packages to ./aix-dist.
-# Without an ./aix-dist there are no AIX packages and no AIX bundle.
+# MSIs have been downloaded to the root, the AIX packages to ./aix-dist, the BSD
+# archives to ./bsd-dist and the Solaris and illumos archives to ./sunos-dist.
+# A missing directory means no bundles for its platforms. The bundle of an OS
+# holds every archive of that OS with its cosign bundle and GPG signature.
 #
 # BUNDLE_INSTALLERS (default true) controls whether the install scripts and the
 # MSIs are bundled. Builds that ship neither, like the slim build, set it to
@@ -75,16 +80,15 @@ common=(
 shopt -u failglob
 shopt -s nullglob
 aix=(./aix-dist/*)
+split_archives=(./bsd-dist/*.tar.gz ./sunos-dist/*.tar.gz)
 shopt -u nullglob
 shopt -s failglob
 
-installers_all=()
 installers_unix=()
 installers_macos=()
 installers_windows=()
 msis=()
 if [ "${BUNDLE_INSTALLERS:-true}" = "true" ]; then
-  installers_all=(./scripts/install/*.sh ./scripts/install/*.ps1)
   installers_unix=(./scripts/install/install_unix.sh)
   installers_macos=(./scripts/install/install_macos.sh)
   installers_windows=(./scripts/install/install_windows.ps1)
@@ -121,3 +125,33 @@ if [ "${#aix[@]}" -gt 0 ]; then
     ./scripts/install/install_unix.sh \
     "${aix[@]}"
 fi
+
+# The BSD, Solaris and illumos archives are named <prefix>-<os>-<arch>.tar.gz.
+# Each OS gets its own bundle. An archive of another product or version would
+# not be bundled at all, so it fails the run instead.
+split_oses=()
+for archive in ${split_archives[@]+"${split_archives[@]}"}; do
+  name="${archive##*/}"
+  case "$name" in
+    "${prefix}"-*-*.tar.gz) ;;
+    *)
+      echo "error: ${archive} is not named ${prefix}-<os>-<arch>.tar.gz" >&2
+      exit 1
+      ;;
+  esac
+  os="${name#"${prefix}"-}"
+  os="${os%%-*}"
+  case " ${split_oses[*]-} " in
+    *" ${os} "*) ;;
+    *) split_oses+=("$os") ;;
+  esac
+done
+
+# install_unix.sh is the only way to install these archives, so their bundles
+# carry it even for builds that bundle no other installer, as the AIX bundle does.
+for os in ${split_oses[@]+"${split_oses[@]}"}; do
+  bundle "artifacts-${os}" \
+    "${common[@]}" \
+    ./scripts/install/install_unix.sh \
+    ./*-dist/"${prefix}-${os}"-*
+done

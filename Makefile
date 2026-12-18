@@ -660,6 +660,12 @@ check-support-scripts:
 	shellcheck -s sh -S warning scripts/support/create-support-bundle.sh scripts/support/test/*.sh
 	sh scripts/support/test/run_tests.sh
 
+# Checks the offline artifact bundles the release job makes from fake release trees.
+.PHONY: check-artifact-bundles
+check-artifact-bundles:
+	shellcheck -S warning scripts/ci/create-artifact-bundles.sh scripts/ci/test/*.sh
+	bash scripts/ci/test/test_create_artifact_bundles.sh
+
 # This target checks that license copyright header is on every source file
 .PHONY: check-license
 check-license:
