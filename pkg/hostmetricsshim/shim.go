@@ -202,13 +202,15 @@ func toggles(cfg component.Config, names ...string) (map[string]bool, error) {
 type scrapeFunc func(ctx context.Context, md pmetric.Metrics, enabled map[string]bool) error
 
 // stateless is for a scrapeFunc that keeps nothing between scrapes, so every scraper can share it.
-func stateless(f scrapeFunc) func() scrapeFunc { return func() scrapeFunc { return f } }
+func stateless(f scrapeFunc) func(component.Config) scrapeFunc {
+	return func(component.Config) scrapeFunc { return f }
+}
 
 // decorate wraps a contrib factory: the user's toggles for watch are read before contrib's
 // warn-and-disable runs, the ones in restore are switched back on after it (contrib builds its
-// metrics builder in Start, so it records them itself), and the scrapeFunc newAfter makes for each
-// created scraper runs on each of its scrapes.
-func decorate(inner scraper.Factory, watch, restore []string, newAfter func() scrapeFunc) scraper.Factory {
+// metrics builder in Start, so it records them itself), and the scrapeFunc newAfter makes from each
+// created scraper's config runs on each of its scrapes.
+func decorate(inner scraper.Factory, watch, restore []string, newAfter func(component.Config) scrapeFunc) scraper.Factory {
 	return scraper.NewFactory(inner.Type(), inner.CreateDefaultConfig,
 		scraper.WithMetrics(func(ctx context.Context, set scraper.Settings, cfg component.Config) (scraper.Metrics, error) {
 			enabled, err := toggles(cfg, append(slices.Clone(watch), restore...)...)
@@ -233,7 +235,7 @@ func decorate(inner scraper.Factory, watch, restore []string, newAfter func() sc
 			if newAfter == nil {
 				return in, nil
 			}
-			after := newAfter()
+			after := newAfter(cfg)
 			return scraper.NewMetrics(func(ctx context.Context) (pmetric.Metrics, error) {
 				md, err := in.ScrapeMetrics(ctx)
 				if aerr := after(ctx, md, enabled); err == nil {
@@ -451,7 +453,7 @@ func decorateProcess(inner scraper.Factory, cpuAndNames, ctxSwitches bool, src s
 	for _, n := range names {
 		watch = append(watch, ra+n)
 	}
-	return decorate(inner, watch, []string{pfName}, func() scrapeFunc {
+	return decorate(inner, watch, []string{pfName}, func(component.Config) scrapeFunc {
 		// The previous cpu times of each process, for utilization. Keyed on pid, and reset when the
 		// pid's create time changes (pid reuse).
 		type sample struct {
@@ -581,7 +583,11 @@ func decorateProcess(inner scraper.Factory, cpuAndNames, ctxSwitches bool, src s
 //     fork reads from kern.cp_time but contrib's DragonFly build does not record.
 func decorateCPU(inner scraper.Factory, freq, nice bool, src sources) scraper.Factory {
 	const timeName, utilName, freqName = "system.cpu.time", "system.cpu.utilization", "system.cpu.frequency"
-	return decorate(inner, []string{timeName, utilName, freqName}, nil, func() scrapeFunc {
+	return decorate(inner, []string{timeName, utilName, freqName}, nil, func(cfg component.Config) scrapeFunc {
+		// Contrib leaves out the opt-in cpu attribute by default and aggregates its points per state;
+		// the nice points follow the same strategy whenever contrib's points carry no cpu attribute.
+		timeAgg := configString(cfg, "metrics::"+timeName+"::aggregation_strategy", "sum")
+		utilAgg := configString(cfg, "metrics::"+utilName+"::aggregation_strategy", "avg")
 		var mu sync.Mutex
 		var prev map[string]cpu.TimesStat
 		return func(ctx context.Context, md pmetric.Metrics, enabled map[string]bool) error {
@@ -605,10 +611,10 @@ func decorateCPU(inner scraper.Factory, freq, nice bool, src sources) scraper.Fa
 			}
 			mu.Unlock()
 			if m, ok := findMetric(md, timeName); ok && m.Type() == pmetric.MetricTypeSum && !hasState(m.Sum().DataPoints(), "nice") {
-				appendNice(m.Sum().DataPoints(), times, func(t cpu.TimesStat) (float64, bool) { return t.Nice, true })
+				appendNice(m.Sum().DataPoints(), times, timeAgg, func(t cpu.TimesStat) (float64, bool) { return t.Nice, true })
 			}
 			if m, ok := findMetric(md, utilName); ok && last != nil && m.Type() == pmetric.MetricTypeGauge && !hasState(m.Gauge().DataPoints(), "nice") {
-				appendNice(m.Gauge().DataPoints(), times, func(t cpu.TimesStat) (float64, bool) {
+				appendNice(m.Gauge().DataPoints(), times, utilAgg, func(t cpu.TimesStat) (float64, bool) {
 					p, ok := last[t.CPU]
 					elapsed := t.Total() - p.Total()
 					if !ok || elapsed <= 0 {
@@ -645,24 +651,68 @@ func appendCPUFrequency(ctx context.Context, md pmetric.Metrics, src sources) er
 	return nil
 }
 
-// appendNice adds a nice point per CPU, with the timestamps of contrib's own points.
-func appendNice(dps pmetric.NumberDataPointSlice, times []cpu.TimesStat, value func(cpu.TimesStat) (float64, bool)) {
+// appendNice adds the nice points, with the timestamps of contrib's own points: one per CPU when
+// contrib's points carry the cpu attribute, otherwise one aggregated with strategy (sum, avg, min,
+// max), as contrib aggregates its own.
+func appendNice(dps pmetric.NumberDataPointSlice, times []cpu.TimesStat, strategy string, value func(cpu.TimesStat) (float64, bool)) {
 	if dps.Len() == 0 {
 		return
 	}
-	startTs, ts := dps.At(0).StartTimestamp(), dps.At(0).Timestamp()
+	first := dps.At(0)
+	startTs, ts := first.StartTimestamp(), first.Timestamp()
+	add := func(v float64, cpuName string) {
+		dp := dps.AppendEmpty()
+		dp.SetStartTimestamp(startTs)
+		dp.SetTimestamp(ts)
+		dp.SetDoubleValue(v)
+		if cpuName != "" {
+			dp.Attributes().PutStr("cpu", cpuName)
+		}
+		dp.Attributes().PutStr("state", "nice")
+	}
+	_, perCPU := first.Attributes().Get("cpu")
+	var vals []float64
 	for _, t := range times {
 		v, ok := value(t)
 		if !ok {
 			continue
 		}
-		dp := dps.AppendEmpty()
-		dp.SetStartTimestamp(startTs)
-		dp.SetTimestamp(ts)
-		dp.SetDoubleValue(v)
-		dp.Attributes().PutStr("cpu", t.CPU)
-		dp.Attributes().PutStr("state", "nice")
+		if perCPU {
+			add(v, t.CPU)
+			continue
+		}
+		vals = append(vals, v)
 	}
+	if perCPU || len(vals) == 0 {
+		return
+	}
+	agg := vals[0]
+	for _, v := range vals[1:] {
+		switch strategy {
+		case "min":
+			agg = math.Min(agg, v)
+		case "max":
+			agg = math.Max(agg, v)
+		default: // sum and avg
+			agg += v
+		}
+	}
+	if strategy == "avg" {
+		agg /= float64(len(vals))
+	}
+	add(agg, "")
+}
+
+// configString reads a string setting from contrib's config, or returns def.
+func configString(cfg component.Config, path, def string) string {
+	cm := confmap.New()
+	if err := cm.Marshal(cfg); err != nil {
+		return def
+	}
+	if v, ok := cm.Get(path).(string); ok && v != "" {
+		return v
+	}
+	return def
 }
 
 func hasState(dps pmetric.NumberDataPointSlice, state string) bool {
