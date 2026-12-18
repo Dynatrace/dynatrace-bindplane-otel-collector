@@ -63,6 +63,7 @@ signed-install-script/
 # Same reason as above.
 aix-dist/
 bsd-dist/
+sunos-dist/
 
 # Local performance testing and images
 ImagesAzure/

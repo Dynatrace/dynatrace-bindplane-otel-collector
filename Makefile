@@ -309,6 +309,12 @@ verify-manifest-aix:
 check-aix-manifest:
 	./scripts/check-aix-manifest.sh
 
+# Checks that the AIX, BSD, Solaris and illumos goreleaser configs sign with GPG and that their
+# archives are listed in the main SHA256SUMS, release and GCS upload.
+.PHONY: check-release-signing
+check-release-signing:
+	./scripts/check-release-signing.sh
+
 # Checks that each module family (contrib, core, bindplane-otel-contrib) and each
 # module has one version across all manifests (full, slim, AIX).
 .PHONY: check-version-consistency
@@ -770,6 +776,10 @@ release-test:
 	fi
 # Both releases list the BSD archives in their SHA256SUMS, so the BSDs build first too.
 	$(MAKE) release-test-bsd && rm -rf bsd-dist && mkdir bsd-dist && cp dist/*.tar.gz bsd-dist/
+# The full release lists the Solaris and illumos archives in its SHA256SUMS too. The slim build has none.
+	@if [ "$(DISTRO)" = "full" ]; then \
+		$(MAKE) release-test-sunos && rm -rf sunos-dist && mkdir sunos-dist && cp dist/*.tar.gz sunos-dist/; \
+	fi
 	SIGNING_KEY_FILE="fake-file" GORELEASER_CURRENT_TAG=$(SNAPSHOT_TAG) goreleaser release --parallelism 4 --timeout $(GORELEASER_TIMEOUT) --skip=publish --skip=validate --skip=sign $(if $(RELEASE_TEST_SKIP),--skip=$(RELEASE_TEST_SKIP)) --clean --snapshot --config $(GORELEASER_DIR)/.goreleaser.yml
 
 # Build AIX, skip release and signing, and ignore a dirty git tree
@@ -778,7 +788,7 @@ release-test-aix:
 	GORELEASER_CURRENT_TAG=$(SNAPSHOT_TAG) goreleaser release --config manifests/dynatrace-bindplane-otel-collector/.goreleaser-aix.yml --parallelism 4 --timeout $(GORELEASER_TIMEOUT) --skip=publish --skip=validate --skip=sign --clean --snapshot
 
 # TEST BUILD ONLY: build the Solaris and illumos archives, skip release and signing, and ignore a dirty
-# git tree. Not part of release-test or the release workflow.
+# git tree
 .PHONY: release-test-sunos
 release-test-sunos:
 	GORELEASER_CURRENT_TAG=$(SNAPSHOT_TAG) goreleaser release --config manifests/dynatrace-bindplane-otel-collector/.goreleaser-solaris.yml --parallelism 4 --timeout $(GORELEASER_TIMEOUT) --skip=publish --skip=validate --skip=sign --clean --snapshot
