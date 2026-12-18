@@ -382,7 +382,7 @@ func TestApplySunOSAndPagingWrapping(t *testing.T) {
 	}
 }
 
-// illumos counts no page faults per process (prusage_t pr_minf and pr_majf stay 0), so contrib's
+// Solaris and illumos count no page faults per process (prusage_t pr_minf and pr_majf stay 0), so contrib's
 // warn-and-disable stands there rather than reporting zeros.
 func TestProcessPagingFaultsLeftDisabled(t *testing.T) {
 	inner := fakeFactory("process", map[string]bool{"process.paging.faults": false}, []string{"process.paging.faults"}, processEmitter(42))

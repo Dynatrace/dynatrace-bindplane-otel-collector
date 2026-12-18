@@ -167,7 +167,7 @@ func apply(goos string, src sources) {
 	}
 	if is("freebsd", "openbsd", "netbsd", "dragonfly") || sunos {
 		cpuAndNames := is("openbsd", "netbsd", "dragonfly") || sunos
-		// illumos keeps prusage_t's page fault counters at 0, so contrib's warn-and-disable stands there.
+		// Solaris and illumos keep prusage_t's page fault counters at 0, so contrib's warn-and-disable stands there.
 		wrap("process", func(f scraper.Factory) scraper.Factory { return decorateProcess(f, cpuAndNames, true, !sunos, src) })
 	}
 	if is("freebsd", "openbsd", "netbsd", "dragonfly", "aix") || sunos {
