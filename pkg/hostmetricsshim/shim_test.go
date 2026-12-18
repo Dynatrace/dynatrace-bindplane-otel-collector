@@ -270,7 +270,7 @@ func TestProcessCPUTimeNamesAndContextSwitchesAppended(t *testing.T) {
 	}
 	inner := fakeFactory("process", map[string]bool{"process.cpu.time": true, "process.context_switches": false, "process.paging.faults": false},
 		[]string{"process.context_switches", "process.paging.faults"}, emitProcess)
-	f := decorateProcess(inner, true, true, fakeSources())
+	f := decorateProcess(inner, true, true, true, fakeSources())
 
 	md, cfg := scrapeOnce(t, f, map[string]any{
 		"metrics": map[string]any{

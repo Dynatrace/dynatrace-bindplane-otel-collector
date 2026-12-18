@@ -238,7 +238,7 @@ func TestProcessCPUUtilizationAppended(t *testing.T) {
 		return d, err
 	}
 	inner := fakeFactory("process", map[string]bool{"process.cpu.time": true, "process.cpu.utilization": false}, nil, processEmitter(42))
-	s := startScraper(t, decorateProcess(inner, true, false, src), enable("process.cpu.utilization"))
+	s := startScraper(t, decorateProcess(inner, true, false, true, src), enable("process.cpu.utilization"))
 
 	md, err := s.ScrapeMetrics(context.Background())
 	require.NoError(t, err)
@@ -264,7 +264,7 @@ func TestProcessCPUUtilizationAppended(t *testing.T) {
 
 func TestProcessCPUUtilizationOffByDefault(t *testing.T) {
 	inner := fakeFactory("process", map[string]bool{"process.cpu.time": true, "process.cpu.utilization": false}, nil, processEmitter(42))
-	s := startScraper(t, decorateProcess(inner, true, false, fakeSources()), nil)
+	s := startScraper(t, decorateProcess(inner, true, false, true, fakeSources()), nil)
 	for range 2 {
 		md, err := s.ScrapeMetrics(context.Background())
 		require.NoError(t, err)
@@ -380,4 +380,12 @@ func TestApplySunOSAndPagingWrapping(t *testing.T) {
 	for _, s := range []string{"processes", "process", "paging", "cpu"} {
 		assert.Same(t, savedFactories[typ(s)], scraperFactories[typ(s)], "linux must be left alone: %s", s)
 	}
+}
+
+// illumos counts no page faults per process (prusage_t pr_minf and pr_majf stay 0), so contrib's
+// warn-and-disable stands there rather than reporting zeros.
+func TestProcessPagingFaultsLeftDisabled(t *testing.T) {
+	inner := fakeFactory("process", map[string]bool{"process.paging.faults": false}, []string{"process.paging.faults"}, processEmitter(42))
+	_, cfg := scrapeOnce(t, decorateProcess(inner, true, true, false, fakeSources()), enable("process.paging.faults"))
+	assert.False(t, cfg.(*fakeConfig).Metrics["process.paging.faults"].Enabled)
 }
