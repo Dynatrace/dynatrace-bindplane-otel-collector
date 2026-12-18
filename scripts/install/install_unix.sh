@@ -33,12 +33,25 @@ is_bsd() {
   return 1
 }
 
+# is_sunos succeeds on Oracle Solaris and illumos, which install from a tar.gz like the BSDs
+# and run the collector as an SMF service.
+is_sunos() {
+  [ "$OS_TYPE" = "SunOS" ]
+}
+
+# SunOS's /usr/bin tools predate POSIX: awk has no -v, and grep has no -E. Their POSIX
+# versions are in /usr/xpg4/bin on Solaris and illumos.
+if is_sunos && [ -d /usr/xpg4/bin ]; then
+  PATH=/usr/xpg4/bin:$PATH
+  export PATH
+fi
+
 # set_sudo_cmd sets SUDO_CMD, the prefix of the privileged commands the script prints. On
-# the BSDs it is the tool that ran the script, sudo or doas, or empty in a root shell. Linux
-# keeps sudo.
+# the BSDs it is the tool that ran the script, sudo or doas, and on SunOS sudo. It is empty
+# in a root shell, and under pfexec, which sets no variable to tell by. Linux keeps sudo.
 set_sudo_cmd() {
   SUDO_CMD=sudo
-  is_bsd || return 0
+  is_bsd || is_sunos || return 0
   if [ -n "$SUDO_USER" ]; then
     SUDO_CMD=sudo
   elif [ -n "$DOAS_USER" ]; then
@@ -51,13 +64,15 @@ set_sudo_cmd
 
 # Determine the service manager for prereqs. AIX always uses SRC, even when a
 # systemctl or service command is also on PATH. OpenBSD runs rc.d scripts with
-# rcctl, and the other BSDs with service.
+# rcctl, the other BSDs with service, and SunOS runs SMF services with svcadm.
 if [ "$OS_TYPE" = "AIX" ] && command -v mkssys > /dev/null 2>&1; then
   SVC_PRE=mkssys
 elif [ "$OS_TYPE" = "OpenBSD" ]; then
   SVC_PRE=rcctl
 elif is_bsd; then
   SVC_PRE=service
+elif is_sunos; then
+  SVC_PRE=svcadm
 elif command -v systemctl > /dev/null 2>&1; then
   SVC_PRE=systemctl
 elif command -v service > /dev/null 2>&1; then
@@ -94,6 +109,9 @@ if [ "$OS_TYPE" = "AIX" ]; then
 elif is_bsd; then
   # The BSDs install from a tar.gz too. Base has no curl, so it must be installed (pkg).
   PREREQS="curl printf $SVC_PRE sed uname cut tr tar awk chroot"
+elif is_sunos; then
+  # SunOS installs from a tar.gz too, and has no runuser, so Perl drops to the collector user.
+  PREREQS="curl printf $SVC_PRE sed uname cut tr tar gzip awk perl"
 fi
 SCRIPT_NAME="$0"
 INDENT_WIDTH='  '
@@ -148,10 +166,14 @@ else
   sed_ignore="/^[$reset]+$/!"
 fi
 
+# The output functions indent with sed -r, which Oracle Solaris sed lacks, as AIX sed does
+sed_has_r=false
+if command -v sed > /dev/null && echo | sed -r 's/^//' > /dev/null 2>&1; then sed_has_r=true; fi
+
 # Helper Functions
 printf() {
   if [ "$non_interactive" = "false" ] || [ "$error_mode" = "true" ]; then
-    if [ "$OS_TYPE" != "AIX" ] && command -v sed >/dev/null; then
+    if [ "$OS_TYPE" != "AIX" ] && [ "$sed_has_r" = "true" ]; then
       command printf -- "$@" | sed -r "$sed_ignore s/^/$indent/g"  # Ignore sole reset characters if defined
     else
       # Ignore $* suggestion as this breaks the output
@@ -360,7 +382,7 @@ usage()
   if [ "$OS_TYPE" = "AIX" ]; then
     _usage_package_format='{PACKAGE_NAME}-v{version}-aix-ppc64.tar.gz'
     _usage_package_example='dynatrace-bindplane-otel-collector-v1.2.12-aix-ppc64.tar.gz'
-  elif is_bsd; then
+  elif is_bsd || is_sunos; then
     _usage_package_format="{PACKAGE_NAME}-v{version}-$(bsd_os_slug)-{os_arch}.tar.gz"
     _usage_package_example="dynatrace-bindplane-otel-collector-v1.2.12-$(bsd_os_slug)-amd64.tar.gz"
   else
@@ -449,6 +471,11 @@ set_build()
   BSD_SERVICE=$(command printf '%s' "$PACKAGE_NAME" | tr '-' '_')
   BSD_RC_SCRIPT="/etc/rc.d/$BSD_SERVICE"
 
+  # The SunOS SMF service and the site manifest that defines it, which manifest-import
+  # also reads at boot. A future SunOS updater must use the same names.
+  SUNOS_FMRI="svc:/application/$PACKAGE_NAME:default"
+  SUNOS_MANIFEST="/lib/svc/manifest/site/$PACKAGE_NAME.xml"
+
   # The systemd unit and the User= drop-in the package writes. The unit runs the
   # collector as DBDOT_USER, and root installs add the drop-in. Releases that ran
   # the collector as root by default wrote User=root in the unit, and the drop-in
@@ -459,7 +486,8 @@ set_build()
 
   # The file of optional package overrides, in each OS's native place for service settings.
   # FreeBSD, NetBSD and DragonFly read it from rc.conf.d, which load_rc_config also reads for
-  # the service. OpenBSD has no rc.conf.d, so it gets its own file in /etc.
+  # the service. OpenBSD has no rc.conf.d, so it gets its own file in /etc. SunOS keeps
+  # service defaults in /etc/default (init, login, nfs), as Linux does.
   case "$OS_TYPE" in
     FreeBSD|NetBSD|DragonFly) SETTINGS_FILE="/etc/rc.conf.d/$BSD_SERVICE" ;;
     OpenBSD) SETTINGS_FILE="/etc/$PACKAGE_NAME.conf" ;;
@@ -528,7 +556,7 @@ set_file_names() {
     else
       package_file_name="${PACKAGE_NAME}-v${version}-aix-ppc64.tar.gz"
     fi
-  elif is_bsd; then
+  elif is_bsd || is_sunos; then
     if [ -z "$version" ] ; then
       package_file_name="${PACKAGE_NAME}-$(bsd_os_slug)-${os_arch}.tar.gz"
     else
@@ -584,11 +612,23 @@ check_build_arch()
         error_exit "$LINENO" "Only the slim build is available on $OS_TYPE armv7. Install it with --build slim"
       fi
       ;;
+    SunOS)
+      if [ "$build" != "full" ]; then
+        error_exit "$LINENO" "Only the full build is available on Solaris and illumos"
+      fi
+      ;;
   esac
 }
 
 set_os_arch()
 {
+  # SunOS's uname -p says i386 on a 64-bit kernel too, so ask isainfo for the kernel's ISA.
+  # Go builds Solaris and illumos for amd64 only.
+  if is_sunos; then
+    os_arch=$(isainfo -k)
+    [ "$os_arch" = "amd64" ] || error_exit "$LINENO" "Unsupported os arch: $os_arch"
+    return 0
+  fi
   # AIX's uname -m is a machine ID, so ask for the processor type there. On the BSDs,
   # uname -m names the board on arm (evbarm, armv7) and uname -p names the CPU.
   if [ "$OS_TYPE" = "AIX" ] || is_bsd; then
@@ -665,6 +705,12 @@ detect_distro_package_type()
     return 0
   fi
 
+  # SunOS installs from a tar.gz and runs an SMF service
+  if is_sunos; then
+    echo "smf"
+    return 0
+  fi
+
   # 1. /etc/os-release — most reliable on modern systems
   if [ -f /etc/os-release ]; then
     # Source in a subshell to avoid polluting the current environment
@@ -732,8 +778,8 @@ detect_distro_package_type()
 set_package_type()
 {
   # if package_path is set get the file extension otherwise look at what's available on the system.
-  # AIX and the BSDs always install a tar.gz.
-  if [ -n "$package_path" ] && [ "$OS_TYPE" != "AIX" ] && ! is_bsd; then
+  # AIX, the BSDs and SunOS always install a tar.gz.
+  if [ -n "$package_path" ] && [ "$OS_TYPE" != "AIX" ] && ! is_bsd && ! is_sunos; then
     case "$package_path" in
       *.deb)
         package_type="deb"
@@ -763,7 +809,7 @@ set_download_urls()
 
     if [ "$OS_TYPE" = "AIX" ]; then
       collector_download_url="$base_url/v$version/${PACKAGE_NAME}-v${version}-aix-ppc64.tar.gz"
-    elif is_bsd; then
+    elif is_bsd || is_sunos; then
       collector_download_url="$base_url/v$version/${PACKAGE_NAME}-v${version}-$(bsd_os_slug)-${os_arch}.tar.gz"
     else
       collector_download_url="$base_url/v$version/${PACKAGE_NAME}_v${version}_linux_${os_arch}.${package_type}"
@@ -873,6 +919,9 @@ root_check()
     if is_bsd; then
       error_exit "$LINENO" "Script needs to be run as root, or with sudo or doas"
     fi
+    if is_sunos; then
+      error_exit "$LINENO" "Script needs to be run as root, or with sudo or pfexec"
+    fi
     error_exit "$LINENO" "Script needs to be run as root or with sudo"
   fi
 }
@@ -923,7 +972,7 @@ os_check()
   info "Checking that the operating system is supported..."
   os_type=$(uname -s)
   case "$os_type" in
-    Linux|AIX|FreeBSD|OpenBSD|NetBSD|DragonFly)
+    Linux|AIX|FreeBSD|OpenBSD|NetBSD|DragonFly|SunOS)
       succeeded
       ;;
     *)
@@ -945,6 +994,11 @@ os_arch_check()
       failed
       error_exit "$LINENO" "Only 64-bit AIX on powerpc is supported. 'uname -p': $(uname -p), 'bootinfo -y': $(bootinfo -y)"
     fi
+    return
+  fi
+  if is_sunos; then
+    (set_os_arch) > /dev/null 2>&1 || { failed; error_exit "$LINENO" "The operating system architecture $(fg_yellow "$(isainfo -k)") is not supported by this script."; }
+    succeeded
     return
   fi
   if is_bsd; then
@@ -1118,15 +1172,15 @@ package_type_check()
       error_exit "$LINENO" "Could not detect a supported package manager (deb or rpm) on this system"
   fi
 
-  if is_bsd; then
-    info "Checking for required BSD commands..."
+  if is_bsd || is_sunos; then
+    info "Checking for required $OS_TYPE commands..."
     _bsd_missing=""
     for _cmd in $(bsd_required_commands); do
       [ -x "$_cmd" ] || _bsd_missing="${_bsd_missing:+$_bsd_missing, }$_cmd"
     done
     if [ -n "$_bsd_missing" ]; then
       failed
-      error_exit "$LINENO" "Could not find required BSD commands on the system: $_bsd_missing"
+      error_exit "$LINENO" "Could not find required $OS_TYPE commands on the system: $_bsd_missing"
     fi
     succeeded
   fi
@@ -1258,8 +1312,8 @@ install_package()
 
     http_download "$gpg_tar_download_url" "$gpg_tar_out_file_path" || error_exit "$LINENO" "Failed to download GPG tar file"
 
-    # AIX and BSD packages are verified against a detached signature published beside the package
-    if { [ "$package_type" = "mkssys" ] || [ "$package_type" = "bsd" ]; } && [ "$skip_gpg_check" != "true" ]; then
+    # AIX, BSD and SunOS packages are verified against a detached signature published beside the package
+    if { [ "$package_type" = "mkssys" ] || [ "$package_type" = "bsd" ] || [ "$package_type" = "smf" ]; } && [ "$skip_gpg_check" != "true" ]; then
       info "Downloading package signature from ${collector_download_url}.gpg.sig..."
       http_download "${collector_download_url}.gpg.sig" "${package_out_file_path}.gpg.sig" || error_exit "$LINENO" "Failed to download package signature"
     fi
@@ -1342,6 +1396,8 @@ install_package()
     fi
   elif is_bsd; then
     bsd_start_service
+  elif is_sunos; then
+    sunos_start_service
   elif [ "$SVC_PRE" = "mkssys" ]; then
     case "$(lssrc -s "$AIX_SRC_SUBSYSTEM" 2>/dev/null)" in
       *active*)
@@ -1418,8 +1474,8 @@ verify_package() {
   trap 'gpg_cleanup; exit 1' HUP INT TERM
 
   _verify_rc=0
-  # AIX base tar has no -z, so decompress separately there
-  if [ "$OS_TYPE" = "AIX" ]; then
+  # AIX and SunOS base tar have no -z, so decompress separately there
+  if [ "$OS_TYPE" = "AIX" ] || is_sunos; then
     _gpg_extract_ok=true
     gunzip -c "$gpg_tar_out_file_path" | (cd "$GPG_DIR" && tar -xf -) > /dev/null 2>&1 || _gpg_extract_ok=false
   elif tar -xzf "$gpg_tar_out_file_path" -C "$GPG_DIR" > /dev/null 2>&1; then
@@ -1433,7 +1489,7 @@ verify_package() {
   else
     case "$package_type" in
       deb) verify_package_deb || _verify_rc=$? ;;
-      mkssys|bsd) verify_package_aix || _verify_rc=$? ;;
+      mkssys|bsd|smf) verify_package_aix || _verify_rc=$? ;;
       rpm) verify_package_rpm || _verify_rc=$? ;;
       *)
         error "Unrecognized package type"
@@ -1467,8 +1523,8 @@ verification_missing_tools() {
     _tools="perl tar gunzip awk sed grep tr cut"
     command -v gpg > /dev/null 2>&1 || command -v openssl > /dev/null 2>&1 || _missing="gpg or openssl"
   fi
-  if [ "$package_type" = "bsd" ]; then
-    # The BSDs verify the tar.gz the way AIX does: with gpg, or else with Perl and openssl
+  if [ "$package_type" = "bsd" ] || [ "$package_type" = "smf" ]; then
+    # The BSDs and SunOS verify the tar.gz the way AIX does: with gpg, or else with Perl and openssl
     _tools="tar gzip awk sed grep tr cut"
     if ! command -v gpg > /dev/null 2>&1; then
       _tools="$_tools perl"
@@ -2295,7 +2351,7 @@ unpack_package()
     mkssys)
       install_aix
       ;;
-    bsd)
+    bsd|smf)
       install_bsd
       ;;
     rpm)
@@ -2331,8 +2387,8 @@ create_manager_yml()
       return 0
     fi
 
-    # A BSD root install has no other user that can plant a link, so root writes the file.
-    if is_bsd && [ "$DBDOT_UNPRIVILEGED" != "true" ]; then
+    # A BSD or SunOS root install has no other user that can plant a link, so root writes the file.
+    if { is_bsd || is_sunos; } && [ "$DBDOT_UNPRIVILEGED" != "true" ]; then
       (
         umask 077
         command printf 'endpoint: "%s"\n' "$OPAMP_ENDPOINT" > "$manager_yml_path"
@@ -2354,7 +2410,7 @@ create_manager_yml()
       command printf 'endpoint: "%s"\n' "$OPAMP_ENDPOINT"
       [ -n "$OPAMP_LABELS" ] && command printf 'labels: "%s"\n' "$OPAMP_LABELS"
       [ -n "$OPAMP_SECRET_KEY" ] && command printf 'secret_key: "%s"\n' "$OPAMP_SECRET_KEY"
-    } | run_as_collector sh -c 'umask 027 && cat > "$1"' sh "$manager_yml_path"
+    } | run_as_collector /bin/sh -c 'umask 027 && cat > "$1"' sh "$manager_yml_path"
   fi
 }
 
@@ -2363,7 +2419,7 @@ create_manager_yml()
 tail_follow_flag()
 {
   case "$OS_TYPE" in
-    AIX) command printf '%s' '-f' ;;
+    AIX|SunOS) command printf '%s' '-f' ;;
     *) command printf '%s' '-F' ;;
   esac
 }
@@ -2390,6 +2446,11 @@ display_results()
         info "Stop Command:       $(fg_cyan "${_priv}service $BSD_SERVICE stop")$(reset)"
         info "Status Command:     $(fg_cyan "${_priv}service $BSD_SERVICE status")$(reset)"
       fi
+    elif is_sunos; then
+      _priv="${SUDO_CMD:+$SUDO_CMD }"
+      info "Start Command:      $(fg_cyan "${_priv}svcadm enable $SUNOS_FMRI")$(reset)"
+      info "Stop Command:       $(fg_cyan "${_priv}svcadm disable $SUNOS_FMRI")$(reset)"
+      info "Status Command:     $(fg_cyan "svcs -l $SUNOS_FMRI")$(reset)"
     elif [ "$SVC_PRE" = "mkssys" ]; then
       info "Start Command:      $(fg_cyan "sudo startsrc -g $AIX_SRC_GROUP -e \"\$(cat $AIX_ENV_FILE)\"")$(reset)"
       info "Stop Command:       $(fg_cyan "sudo stopsrc -g $AIX_SRC_GROUP")$(reset)"
@@ -2400,7 +2461,7 @@ display_results()
       info "Status Command:     $(fg_cyan "sudo service $PACKAGE_NAME status")$(reset)"
     fi
     _priv="sudo "
-    if is_bsd; then _priv="${SUDO_CMD:+$SUDO_CMD }"; fi
+    if is_bsd || is_sunos; then _priv="${SUDO_CMD:+$SUDO_CMD }"; fi
     info "Logs Command:       $(fg_cyan "${_priv}tail $(tail_follow_flag) ${DBDOT_CONFIG_HOME}/log/collector.log")$(reset)"
     info "Uninstall Command:  $(fg_cyan "${_priv}sh -c \"\$(curl -fsSlL ${DOWNLOAD_BASE}/v${version}/install_unix.sh)\" install_unix.sh -r --build ${build}")$(reset)"
     decrease_indent
@@ -2431,7 +2492,7 @@ uninstall_package()
       # Also remove the backups install_aix_env_file keeps
       rm -f "$AIX_ENV_FILE" "$AIX_ENV_FILE".*.bak
       ;;
-    bsd)
+    bsd|smf)
       bsd_remove_install
       ;;
     rpm)
@@ -2466,6 +2527,8 @@ uninstall()
     succeeded
   elif is_bsd; then
     bsd_uninstall_service
+  elif is_sunos; then
+    sunos_uninstall_service
   elif [ "$SVC_PRE" = "mkssys" ]; then
     info "Stopping service..."
     stopsrc -g "$AIX_SRC_GROUP" > /dev/null 2>&1 || true
@@ -2512,20 +2575,38 @@ uninstall()
 
 # run_as_collector runs a command as the collector user and group. Linux uses runuser.
 # The BSDs have no runuser, so chroot to / with -u and -g, which drops to the user
-# and execs the command directly, with no shell of the user's in between.
+# and execs the command directly, with no shell of the user's in between. SunOS has neither,
+# and su needs a login shell the collector user lacks, so Perl sets the group list, group and
+# user, checks that root is gone, and execs the command.
 run_as_collector()
 {
-  if is_bsd; then
+  if is_sunos; then
+    # shellcheck disable=SC2016 # Perl expands these
+    /usr/bin/perl -e '
+      use POSIX ();
+      my ($user, $group) = (shift, shift);
+      my @pw = getpwnam($user) or die "no user $user\n";
+      my $gid = getgrnam($group);
+      defined $gid or die "no group $group\n";
+      $) = "$gid $gid";
+      POSIX::setgid($gid) or die "setgid: $!\n";
+      POSIX::setuid($pw[2]) or die "setuid: $!\n";
+      die "failed to drop to $user\n" if $< != $pw[2] || $> != $pw[2] || $( != $gid;
+      exec { $ARGV[0] } @ARGV or die "exec $ARGV[0]: $!\n";
+    ' "$COLLECTOR_USER" "$COLLECTOR_GROUP" "$@"
+  elif is_bsd; then
     /usr/sbin/chroot -u "$COLLECTOR_USER" -g "$COLLECTOR_GROUP" / "$@"
   else
     runuser -u "$COLLECTOR_USER" -g "$COLLECTOR_GROUP" -- "$@"
   fi
 }
 
-# bsd_os_slug prints the OS name the BSD archives are named with.
+# bsd_os_slug prints the OS name the BSD and SunOS archives are named with. illumos and
+# Oracle Solaris both say SunOS, and uname -o tells them apart.
 bsd_os_slug()
 {
   case "$OS_TYPE" in
+    SunOS) if [ "$(uname -o)" = "illumos" ]; then command printf 'illumos'; else command printf 'solaris'; fi ;;
     FreeBSD) command printf 'freebsd' ;;
     OpenBSD) command printf 'openbsd' ;;
     NetBSD) command printf 'netbsd' ;;
@@ -2540,6 +2621,7 @@ bsd_required_commands()
   case "$OS_TYPE" in
     OpenBSD) command printf '%s\n' /usr/sbin/chroot /usr/sbin/rcctl /usr/sbin/useradd /usr/sbin/groupadd /usr/sbin/userdel ;;
     NetBSD) command printf '%s\n' /usr/sbin/chroot /usr/sbin/service /usr/sbin/useradd /usr/sbin/groupadd /usr/sbin/userdel ;;
+    SunOS) command printf '%s\n' /usr/sbin/svcadm /usr/sbin/svccfg /usr/bin/svcs /usr/sbin/useradd /usr/sbin/groupadd /usr/sbin/userdel /usr/bin/perl /usr/xpg4/bin/awk ;;
     *) command printf '%s\n' /usr/sbin/chroot /usr/sbin/service /usr/sbin/pw /usr/sbin/daemon ;;
   esac
 }
@@ -2671,8 +2753,15 @@ bsd_settings_note()
 bsd_resolve_runtime()
 {
   installed_user=""
-  if [ -f "$BSD_RC_SCRIPT" ]; then
-    installed_user=$(sed -n 's/^run_user="\(.*\)"$/\1/p' "$BSD_RC_SCRIPT" | tail -n 1)
+  _svc_file=$BSD_RC_SCRIPT
+  if is_sunos; then _svc_file=$SUNOS_MANIFEST; fi
+  if [ -f "$_svc_file" ]; then
+    if is_sunos; then
+      # SMF runs a method without a method_credential as root
+      installed_user=$(sed -n 's/^.*<method_credential user="\([^"]*\)".*$/\1/p' "$_svc_file" | tail -n 1)
+    else
+      installed_user=$(sed -n 's/^run_user="\(.*\)"$/\1/p' "$_svc_file" | tail -n 1)
+    fi
     [ -n "$installed_user" ] || installed_user=root
   fi
   case "${DBDOT_UNPRIVILEGED:-}" in
@@ -2692,10 +2781,11 @@ bsd_resolve_runtime()
     DBDOT_UNPRIVILEGED=false
     RUN_USER=root
     RUN_GROUP=wheel
+    if is_sunos; then RUN_GROUP=root; fi
   fi
   bsd_check_user_name
   if [ -n "$installed_user" ] && [ "$installed_user" != "$RUN_USER" ]; then
-    error "The collector service runs as \"$installed_user\", set by $BSD_RC_SCRIPT."
+    error "The collector service runs as \"$installed_user\", set by $_svc_file."
     error "Changing DBDOT_UNPRIVILEGED or DBDOT_USER on an existing install is not supported. To change them, uninstall the collector, remove $DBDOT_CONFIG_HOME, and install it again."
     if [ "$installed_user" = "root" ]; then
       error "To keep the existing install, set DBDOT_UNPRIVILEGED=false in $SETTINGS_FILE."
@@ -2743,6 +2833,20 @@ bsd_create_user()
       if ! id "$RUN_USER" > /dev/null 2>&1; then
         pw useradd "$RUN_USER" -g "$RUN_GROUP" -d "$DBDOT_CONFIG_HOME" -s /usr/sbin/nologin -c "DBDOT collector" -w no || error_exit "$LINENO" "Failed to create user '$RUN_USER'"
         created_bsd_user=true
+      fi
+      ;;
+    SunOS)
+      # Solaris and illumos have no nologin, so the shell is false. useradd leaves the account
+      # locked, and sudo's PAM account check refuses a locked account, which would stop the
+      # updater. passwd -N leaves it with no password instead, which still allows no login.
+      _bsd_id=$(bsd_free_id) || error_exit "$LINENO" "No free user and group ID from 500 to 999 for '$RUN_USER'"
+      if ! bsd_group_exists "$RUN_GROUP"; then
+        groupadd -g "$_bsd_id" "$RUN_GROUP" || error_exit "$LINENO" "Failed to create group '$RUN_GROUP'"
+      fi
+      if ! id "$RUN_USER" > /dev/null 2>&1; then
+        useradd -u "$_bsd_id" -g "$RUN_GROUP" -d "$DBDOT_CONFIG_HOME" -s /usr/bin/false -c "DBDOT collector" "$RUN_USER" || error_exit "$LINENO" "Failed to create user '$RUN_USER'"
+        created_bsd_user=true
+        passwd -N "$RUN_USER" > /dev/null || error_exit "$LINENO" "Failed to unlock user '$RUN_USER'"
       fi
       ;;
     *)
@@ -2795,7 +2899,8 @@ bsd_render_rc_script()
 bsd_check_leftover_files()
 {
   [ -d "$DBDOT_CONFIG_HOME" ] || return 0
-  _leftover=$(find "$DBDOT_CONFIG_HOME" -mindepth 1 ! -user "$RUN_USER" -print 2> /dev/null | head -n 1)
+  # Solaris find has no -mindepth, so the directory itself is dropped from the list instead
+  _leftover=$(find "$DBDOT_CONFIG_HOME" ! -user "$RUN_USER" -print 2> /dev/null | grep -vxF "$DBDOT_CONFIG_HOME" | head -n 1)
   if [ -n "$_leftover" ]; then
     error_exit "$LINENO" "$DBDOT_CONFIG_HOME holds files that $RUN_USER doesn't own, such as $_leftover, likely from an install that ran as root. Remove $DBDOT_CONFIG_HOME, or set DBDOT_UNPRIVILEGED=false in $SETTINGS_FILE, and install again. $(bsd_settings_note)"
   fi
@@ -2856,6 +2961,13 @@ bsd_priv_lookup()
 # literally, and its args exactly, so each action is its own rule.
 bsd_priv_commands()
 {
+  if is_sunos; then
+    # Temporary (-t) stop and start, so an update never changes whether the service starts at boot
+    command printf '/usr/sbin/svcadm disable -s -t %s\n' "$SUNOS_FMRI"
+    command printf '/usr/sbin/svcadm enable -s -t %s\n' "$SUNOS_FMRI"
+    command printf '/usr/sbin/svcadm restart %s\n' "$SUNOS_FMRI"
+    return 0
+  fi
   for _bsd_action in start stop restart; do
     if [ "$OS_TYPE" = "OpenBSD" ]; then
       command printf '/usr/sbin/rcctl %s %s\n' "$_bsd_action" "$BSD_SERVICE"
@@ -2871,7 +2983,7 @@ bsd_sudoers_dir()
 {
   if [ -n "$BSD_SUDOERS_DIR" ]; then command printf '%s' "$BSD_SUDOERS_DIR"; return; fi
   case "$OS_TYPE" in
-    OpenBSD) command printf '/etc/sudoers.d' ;;
+    OpenBSD|SunOS) command printf '/etc/sudoers.d' ;;
     NetBSD) command printf '/usr/pkg/etc/sudoers.d' ;;
     *) command printf '/usr/local/etc/sudoers.d' ;;
   esac
@@ -2880,7 +2992,7 @@ bsd_sudoers_file()
 {
   if [ -n "$BSD_SUDOERS" ]; then command printf '%s' "$BSD_SUDOERS"; return; fi
   case "$OS_TYPE" in
-    OpenBSD) command printf '/etc/sudoers' ;;
+    OpenBSD|SunOS) command printf '/etc/sudoers' ;;
     NetBSD) command printf '/usr/pkg/etc/sudoers' ;;
     *) command printf '/usr/local/etc/sudoers' ;;
   esac
@@ -2953,7 +3065,9 @@ bsd_install_sudoers()
       command printf '# the collector service while it replaces the collector'"'"'s files. Any process running as\n'
       command printf '# "%s" can run these commands. Don'"'"'t add others. The updater has no TTY.\n' "$RUN_USER"
       command printf 'Defaults:%s !requiretty\n' "$RUN_USER"
-      bsd_priv_commands | while read -r _bsd_rule; do
+      # sudoers reads \ , : and = in a command's arguments as syntax, so they are escaped. The
+      # SunOS FMRI has colons.
+      bsd_priv_commands | sed 's/[\\,:=]/\\&/g' | while read -r _bsd_rule; do
         command printf '%s ALL=(root) NOPASSWD: %s\n' "$RUN_USER" "$_bsd_rule"
       done
     } > "$_bsd_stage"
@@ -3089,6 +3203,10 @@ bsd_check_priv()
   if [ -z "$_bsd_sudo" ] && [ -z "$_bsd_doas" ]; then
     # The sudoers drop-in is already written, so sudo works once installed. OpenBSD's sudoers
     # gets its includedir line only from the installer, and doas.conf only gets rules from it.
+    if is_sunos; then
+      warn "sudo is not installed, so remote updates will fail. The sudoers rules are already in place, so installing sudo is enough."
+      return 0
+    fi
     warn "Neither sudo nor doas is installed, so remote updates will fail."
     if [ "$OS_TYPE" = "OpenBSD" ]; then
       warn "After installing sudo, run the installer again so /etc/sudoers gets the @includedir line for the sudoers rules already in place."
@@ -3111,7 +3229,9 @@ bsd_check_priv()
   done << EOF
 $(bsd_priv_commands)
 EOF
-  if [ -n "$_bsd_failed" ]; then
+  if [ -n "$_bsd_failed" ] && is_sunos; then
+    warn "sudo doesn't let $RUN_USER run [$_bsd_failed], so remote updates will fail."
+  elif [ -n "$_bsd_failed" ]; then
     warn "Neither sudo nor doas lets $RUN_USER run [$_bsd_failed], so remote updates will fail."
   else
     info "$RUN_USER can run its service commands with $_bsd_tool_used."
@@ -3127,7 +3247,11 @@ bsd_setup_privileges()
     bsd_remove_privileges
     return 0
   fi
-  info "Allowing $RUN_USER to stop and start its service through sudo or doas..."
+  if is_sunos; then
+    info "Allowing $RUN_USER to stop and start its service through sudo..."
+  else
+    info "Allowing $RUN_USER to stop and start its service through sudo or doas..."
+  fi
   bsd_install_sudoers || true
   if [ "$OS_TYPE" = "OpenBSD" ]; then bsd_include_sudoers_d || true; fi
   bsd_install_doas || true
@@ -3144,17 +3268,20 @@ bsd_remove_privileges()
   if [ "$OS_TYPE" = "OpenBSD" ]; then bsd_remove_sudoers_include || true; fi
 }
 
-# install_bsd installs the BSD tar.gz into $DBDOT_CONFIG_HOME and its rc.d script. By default
-# the collector runs as DBDOT_USER, which owns the install directory, as on Linux. Root
-# then never writes in that directory, since the user could have replaced any entry with
-# a link: the user copies the files in from a stage root unpacked outside it.
+# install_bsd installs the BSD or SunOS tar.gz into $DBDOT_CONFIG_HOME, and its rc.d script
+# or SMF manifest. By default the collector runs as DBDOT_USER, which owns the install
+# directory, as on Linux. Root then never writes in that directory, since the user could have
+# replaced any entry with a link: the user copies the files in from a stage root unpacked
+# outside it.
 install_bsd()
 {
   bsd_resolve_runtime
   COLLECTOR_USER=$RUN_USER
   COLLECTOR_GROUP=$RUN_GROUP
+  _svc_file=$BSD_RC_SCRIPT
+  if is_sunos; then _svc_file=$SUNOS_MANIFEST; fi
   _new_install=true
-  [ -f "$BSD_RC_SCRIPT" ] && _new_install=false
+  [ -f "$_svc_file" ] && _new_install=false
   if [ "$DBDOT_UNPRIVILEGED" = "true" ]; then
     if [ "$_new_install" = true ]; then bsd_check_leftover_files; fi
     if [ "$DBDOT_SKIP_RUNTIME_USER_CREATION" != "true" ]; then bsd_create_user; fi
@@ -3162,7 +3289,14 @@ install_bsd()
 
   # Unpack as root, outside the install directory, where only root can change the files
   _bsd_stage=$(mktemp -d "$TMP_DIR/dbdot-stage.XXXXXX") || error_exit "$LINENO" "Failed to create staging directory"
-  if ! tar -xzf "$package_out_file_path" -C "$_bsd_stage"; then
+  _bsd_untar=""
+  if is_sunos; then
+    # SunOS tar has no -z
+    gzip -dc "$package_out_file_path" | (cd "$_bsd_stage" && tar -xf -) || _bsd_untar=failed
+  else
+    tar -xzf "$package_out_file_path" -C "$_bsd_stage" || _bsd_untar=failed
+  fi
+  if [ "${_bsd_untar:-}" = failed ]; then
     rm -rf "$_bsd_stage"
     error_exit "$LINENO" "Failed to extract package"
   fi
@@ -3170,15 +3304,27 @@ install_bsd()
     rm -rf "$_bsd_stage"
     error_exit "$LINENO" "The package has no $PACKAGE_NAME binary"
   fi
-  if [ "$OS_TYPE" = "OpenBSD" ]; then
+  if is_sunos; then
+    _rc_template="$_bsd_stage/install/dynatrace-bindplane-otel-collector.xml"
+  elif [ "$OS_TYPE" = "OpenBSD" ]; then
     _rc_template="$_bsd_stage/install/dynatrace_bindplane_otel_collector.openbsd"
   else
     _rc_template="$_bsd_stage/install/dynatrace_bindplane_otel_collector.rc.subr"
   fi
-  # Rendered next to the live script, so the rename that installs it is atomic
-  _rc_rendered="$BSD_RC_SCRIPT.new"
+  # Rendered next to the live file, so the rename that installs it is atomic. manifest-import
+  # reads only *.xml, so it skips the staged manifest.
+  _rc_rendered="$_svc_file.new"
   rm -f "$_rc_rendered"
-  if ! bsd_render_rc_script "$_rc_template" "$_rc_rendered"; then
+  if is_sunos; then
+    if ! sunos_render_manifest "$_rc_template" "$_rc_rendered"; then
+      rm -rf "$_bsd_stage" "$_rc_rendered"
+      error_exit "$LINENO" "The package's SMF manifest $(literal "${_rc_template##*/}") is missing or not in the expected format"
+    fi
+    if ! svccfg validate "$_rc_rendered" > /dev/null; then
+      rm -rf "$_bsd_stage" "$_rc_rendered"
+      error_exit "$LINENO" "The SMF manifest failed validation"
+    fi
+  elif ! bsd_render_rc_script "$_rc_template" "$_rc_rendered"; then
     rm -rf "$_bsd_stage" "$_rc_rendered"
     error_exit "$LINENO" "The package's rc.d script $(literal "${_rc_template##*/}") is missing or not in the expected format"
   fi
@@ -3207,13 +3353,128 @@ install_bsd()
   fi
   rm -rf "$_bsd_stage"
 
-  # The rc.d script runs as root, so it was rendered from the root-owned stage, never the install directory
-  if ! { chown root:0 "$_rc_rendered" && chmod 0555 "$_rc_rendered" && mv -f "$_rc_rendered" "$BSD_RC_SCRIPT"; }; then
+  # The rc.d script runs as root, so it was rendered from the root-owned stage, never the
+  # install directory. So was the manifest, which says what SMF runs and as whom.
+  _svc_mode=0555
+  if is_sunos; then _svc_mode=0444; fi
+  if ! { chown root:0 "$_rc_rendered" && chmod "$_svc_mode" "$_rc_rendered" && mv -f "$_rc_rendered" "$_svc_file"; }; then
     rm -f "$_rc_rendered"
-    error_exit "$LINENO" "Failed to install $BSD_RC_SCRIPT"
+    error_exit "$LINENO" "Failed to install $_svc_file"
+  fi
+  if is_sunos; then
+    # Import now rather than wait for manifest-import at the next boot. An existing service
+    # takes the manifest's changes. Oracle Solaris imports a manifest in /lib/svc/manifest by
+    # restarting manifest-import, which runs in the background, so wait for its result.
+    svccfg import "$SUNOS_MANIFEST" > /dev/null 2>&1 || error_exit "$LINENO" "Failed to import $SUNOS_MANIFEST"
+    sunos_wait_imported || error_exit "$LINENO" "SMF did not import $SUNOS_MANIFEST within 120 seconds. See: svcs -xv $SUNOS_FMRI"
   fi
 
   bsd_setup_privileges
+}
+
+# sunos_render_manifest <template> <output> writes the packaged SMF manifest with the service
+# name, install directory, binary and runtime user of this install, keeping each line's
+# indentation. It fails, writing nothing, when the template lacks a line it sets, or when the
+# install directory would break the XML attribute it goes in.
+sunos_render_manifest()
+{
+  case "$DBDOT_CONFIG_HOME" in
+    *"'"* | *'&'* | *'<'* | *'>'*) return 1 ;;
+  esac
+  awk -v pkg="$PACKAGE_NAME" -v home="$DBDOT_CONFIG_HOME" -v user="$RUN_USER" -v group="$RUN_GROUP" '
+    function ind() { match($0, /^[ \t]*/); return substr($0, 1, RLENGTH) }
+    /^[ \t]*<service_bundle type="manifest" name="/ { print ind() "<service_bundle type=\"manifest\" name=\"" pkg "\">"; a++; next }
+    /^[ \t]*<service name="application\// { print ind() "<service name=\"application/" pkg "\" type=\"service\" version=\"1\">"; s++; next }
+    /^[ \t]*<exec_method type="method" name="start" exec="/ {
+      print ind() "<exec_method type=\"method\" name=\"start\" exec=\"" home "/" pkg " --config " home "/config.yaml\" timeout_seconds=\"60\">"; x++; next }
+    /^[ \t]*<method_context working_directory="/ { print ind() "<method_context working_directory=\"" home "\">"; w++; next }
+    /^[ \t]*<method_credential user="/ { print ind() "<method_credential user=\"" user "\" group=\"" group "\"/>"; u++; next }
+    /^[ \t]*<envvar name="BINDPLANE_COLLECTOR_HOME" value="/ { print ind() "<envvar name=\"BINDPLANE_COLLECTOR_HOME\" value=\"" home "\"/>"; h++; next }
+    /^[ \t]*<envvar name="BINDPLANE_COLLECTOR_STORAGE" value="/ { print ind() "<envvar name=\"BINDPLANE_COLLECTOR_STORAGE\" value=\"" home "/storage\"/>"; t++; next }
+    { print }
+    END { exit !(a == 1 && s == 1 && x == 1 && w == 1 && u == 1 && h == 1 && t == 1) }' "$1" > "$2" || { rm -f "$2"; return 1; }
+}
+
+# sunos_wait_imported waits up to two minutes until SMF runs the collector as RUN_USER with the
+# command of this install, as the manifest says. svcprop escapes the spaces of the command.
+sunos_wait_imported()
+{
+  _sunos_exec="$DBDOT_CONFIG_HOME/$PACKAGE_NAME --config $DBDOT_CONFIG_HOME/config.yaml"
+  _sunos_wait=0
+  while [ "$(svcprop -p start/user "$SUNOS_FMRI" 2> /dev/null)" != "$RUN_USER" ] \
+    || [ "$(svcprop -p start/exec "$SUNOS_FMRI" 2> /dev/null | sed 's/\\//g')" != "$_sunos_exec" ]; do
+    [ "$_sunos_wait" -ge 120 ] && return 1
+    sleep 1
+    _sunos_wait=$((_sunos_wait + 1))
+  done
+}
+
+# sunos_state prints the state of the collector's SMF instance, or nothing when there is none.
+sunos_state()
+{
+  svcs -H -o state "$SUNOS_FMRI" 2> /dev/null || true
+}
+
+# sunos_wait_online waits up to a minute for the instance to come online.
+sunos_wait_online()
+{
+  _sunos_wait=0
+  while [ "$(sunos_state)" != "online" ]; do
+    [ "$_sunos_wait" -ge 60 ] && return 1
+    sleep 1
+    _sunos_wait=$((_sunos_wait + 1))
+  done
+}
+
+# sunos_start_service enables the SMF instance, which starts it at boot too, or restarts it
+# when it was already online, as after an upgrade. A service in maintenance is cleared first.
+sunos_start_service()
+{
+  case "$(sunos_state)" in
+    online)
+      info "Restarting service..."
+      svcadm refresh "$SUNOS_FMRI" > /dev/null 2>&1 || true
+      svcadm restart "$SUNOS_FMRI" > /dev/null 2>&1 || error_exit "$LINENO" "Failed to restart service"
+      ;;
+    maintenance)
+      info "Clearing maintenance and starting service..."
+      svcadm enable "$SUNOS_FMRI" > /dev/null 2>&1 || error_exit "$LINENO" "Failed to enable service"
+      svcadm clear "$SUNOS_FMRI" > /dev/null 2>&1 || error_exit "$LINENO" "Failed to clear service"
+      ;;
+    *)
+      info "Enabling and starting service..."
+      svcadm enable "$SUNOS_FMRI" > /dev/null 2>&1 || error_exit "$LINENO" "Failed to enable service"
+      ;;
+  esac
+  sunos_wait_online || error_exit "$LINENO" "Service $SUNOS_FMRI is $(sunos_state), not online. See: svcs -xv $SUNOS_FMRI"
+  succeeded
+}
+
+# sunos_uninstall_service stops the SMF service, deletes it and removes its manifest and the
+# sudoers rules.
+sunos_uninstall_service()
+{
+  bsd_remove_privileges
+  info "Stopping and removing service..."
+  if [ -n "$(sunos_state)" ]; then
+    svcadm disable -s "$SUNOS_FMRI" > /dev/null 2>&1 || error_exit "$LINENO" "Failed to stop service"
+  fi
+  # Remove the manifest first, so manifest-import can't bring the service back
+  rm -f "$SUNOS_MANIFEST"
+  if [ "$(bsd_os_slug)" = "solaris" ]; then
+    # Oracle Solaris deletes a service delivered by a manifest when manifest-import finds the
+    # manifest gone. svccfg delete would mask it instead, and a reinstall would import nothing.
+    svcadm restart svc:/system/manifest-import:default > /dev/null 2>&1 || error_exit "$LINENO" "Failed to restart manifest-import"
+    _sunos_wait=0
+    while svcs -H "$SUNOS_FMRI" > /dev/null 2>&1; do
+      [ "$_sunos_wait" -ge 120 ] && error_exit "$LINENO" "manifest-import did not delete $SUNOS_FMRI within 120 seconds"
+      sleep 1
+      _sunos_wait=$((_sunos_wait + 1))
+    done
+  elif svcs -H "${SUNOS_FMRI%:default}" > /dev/null 2>&1; then
+    svccfg delete -f "${SUNOS_FMRI%:default}" || error_exit "$LINENO" "Failed to delete service"
+  fi
+  succeeded
 }
 
 # bsd_remove_install removes what the package installed and the collector wrote, by name,
