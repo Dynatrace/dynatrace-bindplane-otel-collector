@@ -55,6 +55,7 @@ jobs:
       build-msi: true
       build-aix: true
       build-bsd: true
+      build-sunos: true
       gcs: true
       containers: true
       sbom: true
