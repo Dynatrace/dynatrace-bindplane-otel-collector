@@ -446,7 +446,7 @@ jobs:
     # Reading the assets of a draft release needs write access.
     permissions:
       contents: write
-    runs-on: windows-2022
+    runs-on: windows-2025
     env:
       VERSION: ${{ inputs.version || github.ref_name }}
     steps:

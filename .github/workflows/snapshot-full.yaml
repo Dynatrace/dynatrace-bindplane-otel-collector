@@ -101,7 +101,7 @@ jobs:
     name: Snapshot Success - DBDOT
     if: always()
     needs: [snapshot, snapshot-aix, package-tests]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - name: Check results
         env:

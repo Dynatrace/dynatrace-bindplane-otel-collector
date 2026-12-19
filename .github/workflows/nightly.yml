@@ -162,7 +162,7 @@ jobs:
           GORELEASER_KEY: ${{ secrets.GORELEASER_KEY }}
 
   notify-slack:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     needs: [nightly]
     if: failure() && github.event_name == 'schedule'
     steps:
