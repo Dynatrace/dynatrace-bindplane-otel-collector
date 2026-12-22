@@ -119,8 +119,10 @@
                     <!-- Per-service environment, read by the SCM when it starts the service. Machine-wide
                          variables would collide when the full and slim builds are installed side by side:
                          the second install would point the first collector at its own directory, and
-                         uninstalling either would remove them for both. -->
-                    <RegistryValue Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\{{$f.Service.Name}}" Name="Environment" Type="multiString" Action="write">
+                         uninstalling either would remove them for both.
+                         Append, not write: other tools and users keep their own entries in this value
+                         (e.g. DT_ENDPOINT), and an upgrade must not drop them. -->
+                    <RegistryValue Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\{{$f.Service.Name}}" Name="Environment" Type="multiString" Action="append">
                         <MultiStringValue>BINDPLANE_COLLECTOR_HOME=[INSTALLDIR]</MultiStringValue>
                         <MultiStringValue>BINDPLANE_COLLECTOR_STORAGE=[INSTALLDIR]storage</MultiStringValue>
                     </RegistryValue>
