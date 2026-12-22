@@ -399,6 +399,7 @@ install-tools:
 	cd $(TOOLS_MOD_DIR) && go install github.com/securego/gosec/v2/cmd/gosec
 	cd $(TOOLS_MOD_DIR) && go install github.com/uw-labs/lichen
 	cd $(TOOLS_MOD_DIR) && go install github.com/vektra/mockery/v2
+	cd $(TOOLS_MOD_DIR) && go install go.opentelemetry.io/build-tools/chloggen
 	cd $(TOOLS_MOD_DIR) && go install golang.org/x/tools/cmd/goimports
 	cd $(TOOLS_MOD_DIR) && go install gotest.tools/gotestsum
 
@@ -412,6 +413,7 @@ install-tools-ci:
 	@command -v gosec > /dev/null 2>&1 || (cd $(TOOLS_MOD_DIR) && go install github.com/securego/gosec/v2/cmd/gosec)
 	@command -v lichen > /dev/null 2>&1 || (cd $(TOOLS_MOD_DIR) && go install github.com/uw-labs/lichen)
 	@command -v mockery > /dev/null 2>&1 || (cd $(TOOLS_MOD_DIR) && go install github.com/vektra/mockery/v2)
+	@command -v chloggen > /dev/null 2>&1 || (cd $(TOOLS_MOD_DIR) && go install go.opentelemetry.io/build-tools/chloggen)
 	@command -v goimports > /dev/null 2>&1 || (cd $(TOOLS_MOD_DIR) && go install golang.org/x/tools/cmd/goimports)
 	@command -v gotestsum > /dev/null 2>&1 || (cd $(TOOLS_MOD_DIR) && go install gotest.tools/gotestsum)
 
@@ -625,6 +627,38 @@ update-contrib:
 	DBDOT_CONTRIB_VERSION="$(DBDOT_CONTRIB_VERSION)" ./scripts/update-manifest.sh
 	sed -i '' -E 's#(dynatrace-bindplane-otel-contrib/(blob|tree)/)[^/]*#\1$(DBDOT_CONTRIB_VERSION)#g' docs/*.md
 	$(MAKE) tidy
+
+# Changelogs. Each build has its own changelog (see change_logs in
+# .chloggen/config.yaml), and a .chloggen/*.yaml entry lists the builds it is
+# recorded for in its change_logs field.
+CHLOGGEN_CONFIG := .chloggen/config.yaml
+
+# Creates .chloggen/<FILENAME>.yaml from the template. FILENAME defaults to the current branch.
+# Usage: make chlog-new [FILENAME=my-change]
+FILENAME ?= $(shell git branch --show-current)
+.PHONY: chlog-new
+chlog-new:
+	chloggen new --config $(CHLOGGEN_CONFIG) --filename $(FILENAME)
+
+.PHONY: chlog-validate
+chlog-validate:
+	chloggen validate --config $(CHLOGGEN_CONFIG)
+
+# Prints what chlog-update would add to each changelog, with the upstream placeholders unfilled.
+.PHONY: chlog-preview
+chlog-preview:
+	chloggen update --config $(CHLOGGEN_CONFIG) --dry
+
+# Writes the .chloggen entries into the changelogs as a new VERSION section and
+# deletes the entry files.
+# Usage: make chlog-update VERSION=vX.Y.Z
+.PHONY: chlog-update
+chlog-update:
+	@# VERSION has a default (the snapshot version), so check that it was passed.
+	@if [ "$(origin VERSION)" = "file" ] || ! echo "$(VERSION)" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$$'; then \
+		echo "VERSION=vX.Y.Z is required, e.g. make chlog-update VERSION=v1.2.3"; exit 1; \
+	fi
+	chloggen update --config $(CHLOGGEN_CONFIG) --version $(VERSION)
 
 # Downloads and setups dependencies that are packaged with binary. The launchd
 # plist follows the selected DISTRO. The Windows service definition is only
