@@ -166,7 +166,10 @@
             {{if gt ($r.Condition | len) 0}}<Condition><![CDATA[{{$r.Condition}}]]></Condition>{{end}}
         </Component>
         {{end}}
-        <Component Id="RegistryEntriesARP" Guid="*">
+        <!-- Guid="*" is derived from the unresolved key (with [ProductName]), so it would be the
+             same in the full and slim MSIs and uninstalling one would leave its entry behind
+             while the other is installed. The slim build gets its own; full keeps "*". -->
+        <Component Id="RegistryEntriesARP" Guid="{{if eq .UpgradeCode "86733CC3-BF73-49BA-A414-7174592BA387"}}C4A04BB0-130A-47A4-AB94-80418AB5BFA9{{else}}*{{end}}">
             <RegistryKey Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\[ProductName]">
                 <RegistryValue Type="string" Name="AuthorizedCDFPrefix" Value=""/>
                 <RegistryValue Type="string" Name="Comments" Value="{{.Info.Comments}}"/>
