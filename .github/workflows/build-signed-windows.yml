@@ -25,6 +25,11 @@ on:
         required: false
         type: boolean
         default: true
+      distro:
+        description: "Which DBDOT build to package: full or slim. Selects DISTRO for make, the exe and MSI names and the wix.json"
+        required: false
+        type: string
+        default: full
       sign_install_script:
         description: "Authenticode-sign scripts/install/install_windows.ps1 and publish it as an artifact"
         required: false
@@ -48,13 +53,27 @@ jobs:
     steps:
       - id: set-matrix
         shell: bash
+        env:
+          DISTRO: ${{ inputs.distro }}
+        # The names must match the Makefile's DISTRO block (AGENT_ARTIFACT,
+        # PRODUCT_NAME) and the service name in the wix file, or the updater
+        # stamped by make cannot find the install.
         run: |
+          case "$DISTRO" in
+            full) product=dynatrace-bindplane-otel-collector; artifact=collector; wix=wix.json ;;
+            slim) product=dynatrace-bindplane-otel-collector-slim; artifact=collector-slim; wix=wix-slim.json ;;
+            *) echo "::error::Unknown distro '$DISTRO'. Supported: full, slim"; exit 1 ;;
+          esac
+          entry() {
+            jq -nc --arg arch "$1" --arg msi_arch "$2" --arg product "$product" --arg artifact "$artifact" --arg wix "$wix" --arg distro "$DISTRO" \
+              '{arch: $arch, msi_arch: $msi_arch, msi_name: "\($product)-\($arch).msi", exe_name: "\($product).exe", collector_exe: "\($artifact)_windows_\($arch).exe", wix: $wix, signed_artifact: (if $distro == "full" then "signed-windows-\($arch)" else "signed-windows-\($distro)-\($arch)" end)}'
+          }
           matrix='{"include":[]}'
           if [ "${{ inputs.build_amd64 }}" = "true" ]; then
-            matrix=$(echo "$matrix" | jq -c '.include += [{"arch":"amd64","msi_name":"dynatrace-bindplane-otel-collector-amd64.msi","msi_arch":"x64"}]')
+            matrix=$(echo "$matrix" | jq -c --argjson e "$(entry amd64 x64)" '.include += [$e]')
           fi
           if [ "${{ inputs.build_arm64 }}" = "true" ]; then
-            matrix=$(echo "$matrix" | jq -c '.include += [{"arch":"arm64","msi_name":"dynatrace-bindplane-otel-collector-arm64.msi","msi_arch":"arm64"}]')
+            matrix=$(echo "$matrix" | jq -c --argjson e "$(entry arm64 arm64)" '.include += [$e]')
           fi
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
@@ -112,6 +131,7 @@ jobs:
         run: make build-windows-${{ matrix.arch }}
         env:
           VERSION: ${{ inputs.version }}
+          DISTRO: ${{ inputs.distro }}
       # Sign the executables themselves, before they are packaged. Signing only
       # the MSI leaves these unsigned inside both the MSI and the release zip,
       # and the console upgrade path downloads the zip and never touches the
@@ -120,7 +140,7 @@ jobs:
       # only the last command's exit code.
       - name: Sign Windows Binaries
         run: |
-          smctl sign --keypair-alias %KEYPAIR_ALIAS% --input dist\collector_windows_${{ matrix.arch }}.exe --config-file %SMCTL_CONFIG% || exit /b 1
+          smctl sign --keypair-alias %KEYPAIR_ALIAS% --input dist\${{ matrix.collector_exe }} --config-file %SMCTL_CONFIG% || exit /b 1
           smctl sign --keypair-alias %KEYPAIR_ALIAS% --input dist\updater_windows_${{ matrix.arch }}.exe --config-file %SMCTL_CONFIG% || exit /b 1
         shell: cmd
         env:
@@ -131,7 +151,7 @@ jobs:
         shell: pwsh
         run: |
           $files = @(
-            "dist/collector_windows_${{ matrix.arch }}.exe",
+            "dist/${{ matrix.collector_exe }}",
             "dist/updater_windows_${{ matrix.arch }}.exe"
           )
           foreach ($f in $files) {
@@ -154,9 +174,9 @@ jobs:
       - name: Upload Signed Windows Binaries
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: signed-windows-${{ matrix.arch }}
+          name: ${{ matrix.signed_artifact }}
           path: |
-            dist/collector_windows_${{ matrix.arch }}.exe
+            dist/${{ matrix.collector_exe }}
             dist/updater_windows_${{ matrix.arch }}.exe
           if-no-files-found: error
           retention-days: 7
@@ -199,7 +219,7 @@ jobs:
           cp release_deps/VERSION.txt windows/VERSION.txt
       - name: Copy Binaries
         run: |
-          cp dist/collector_windows_${{ matrix.arch }}.exe windows/dynatrace-bindplane-otel-collector.exe
+          cp dist/${{ matrix.collector_exe }} windows/${{ matrix.exe_name }}
           cp dist/updater_windows_${{ matrix.arch }}.exe windows/updater.exe
       # HACK: Copy build directory to C drive to avoid this error, since there must be a relative path from the tempdir that go-msi uses
       # for the MSI to build properly
@@ -215,7 +235,7 @@ jobs:
           Expand-Archive -Path ${{ env.WIX_VERSION }}-binaries.zip -DestinationPath .
         working-directory: C:/build
       - name: Build MSI
-        run: go-msi.exe make -m ${{ matrix.msi_name }} --version ${{ inputs.version }} --arch ${{ matrix.msi_arch }}
+        run: go-msi.exe make --path ${{ matrix.wix }} -m ${{ matrix.msi_name }} --version ${{ inputs.version }} --arch ${{ matrix.msi_arch }}
         working-directory: C:/build
       - name: Sign MSI
         run: smctl sign --keypair-alias %KEYPAIR_ALIAS% --input C:/build/${{ matrix.msi_name }} --config-file %SMCTL_CONFIG%
