@@ -64,7 +64,7 @@ func ParseChloggenConfig(urlsOrPaths ...string) (map[string]string, error) {
 				return nil, fmt.Errorf("reading chloggen response %s: %w", urlOrPath, err)
 			}
 		} else {
-			data, err = os.ReadFile(urlOrPath)
+			data, err = os.ReadFile(urlOrPath) //#nosec G304 -- local chloggen configs are only read by tests
 			if err != nil {
 				return nil, fmt.Errorf("reading chloggen config %s: %w", urlOrPath, err)
 			}
@@ -87,7 +87,7 @@ func ParseChloggenConfig(urlsOrPaths ...string) (map[string]string, error) {
 // chloggen component IDs present in the manifest, plus the dist version.
 // Only components found in the provided chloggen index are included.
 func ParseManifest(path string, index map[string]string) (components map[string]bool, distVersion string, err error) {
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) //#nosec G304 -- the manifest path is a command line flag
 	if err != nil {
 		return nil, "", fmt.Errorf("reading manifest: %w", err)
 	}
