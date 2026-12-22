@@ -47,24 +47,6 @@
       "name": "install"
     }
   ],
-  "environments": [
-    {
-      "name": "DBDOT_USER_GROUP_SID",
-      "value": "System.Security.Principal.SecurityIdentifier('S-1-5-32-545')",
-      "permanent": "no",
-      "system": "yes",
-      "action": "set",
-      "part": "all"
-    },
-    {
-      "name": "DBDOT_USER_GROUP_NAME",
-      "value": "[DBDOT_USER_GROUP_SID].Translate([System.Security.Principal.NTAccount]).Value",
-      "permanent": "no",
-      "system": "yes",
-      "action": "set",
-      "part": "all"
-    }
-  ],
   "registries": [
     {
       "path": "HKCU\\Software\\Dynatrace\\DBDOT-slim",
