@@ -101,5 +101,5 @@ replaces:
   - github.com/open-telemetry/opentelemetry-collector-contrib/receiver/hostmetricsreceiver => github.com/observiq/opentelemetry-collector-contrib/receiver/hostmetricsreceiver v0.0.0-20261218133420-96aeb920448a
 
   # BSD host metrics come from the Bindplane gopsutil fork, which is maintained permanently.
-  # Fork master at f35879c9c70b (includes the Solaris and illumos process reads).
-  - github.com/shirou/gopsutil/v4 => github.com/observIQ/gopsutil/v4 v4.0.0-20261218132812-f35879c9c70b
+  # Fork master at e58949754345 (includes SMART disk health on every supported system).
+  - github.com/shirou/gopsutil/v4 => github.com/observIQ/gopsutil/v4 v4.0.0-20261222131854-e58949754345
