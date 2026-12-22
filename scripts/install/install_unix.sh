@@ -39,6 +39,17 @@ is_sunos() {
   [ "$OS_TYPE" = "SunOS" ]
 }
 
+# is_smartos_gz succeeds in the global zone of SmartOS, which boots from a ramdisk. /etc is
+# reset at every boot, so an added user or an SMF manifest there doesn't last. A SmartOS zone
+# keeps its /etc, and installs like any other illumos.
+is_smartos_gz() {
+  is_sunos || return 1
+  case "$(uname -v)" in
+    joyent_*) [ "$(zonename 2> /dev/null)" = "global" ] ;;
+    *) return 1 ;;
+  esac
+}
+
 # SunOS's /usr/bin tools predate POSIX: awk has no -v, and grep has no -E. Their POSIX
 # versions are in /usr/xpg4/bin on Solaris and illumos.
 if is_sunos && [ -d /usr/xpg4/bin ]; then
@@ -475,6 +486,8 @@ set_build()
   # also reads at boot. A future SunOS updater must use the same names.
   SUNOS_FMRI="svc:/application/$PACKAGE_NAME:default"
   SUNOS_MANIFEST="/lib/svc/manifest/site/$PACKAGE_NAME.xml"
+  # The SmartOS global zone imports the manifests in /opt/custom/smf at every boot
+  if is_smartos_gz; then SUNOS_MANIFEST="/opt/custom/smf/$PACKAGE_NAME.xml"; fi
 
   # The systemd unit and the User= drop-in the package writes. The unit runs the
   # collector as DBDOT_USER, and root installs add the drop-in. Releases that ran
@@ -2580,7 +2593,10 @@ uninstall()
 # user, checks that root is gone, and execs the command.
 run_as_collector()
 {
-  if is_sunos; then
+  if is_sunos && [ "$COLLECTOR_USER" = "root" ]; then
+    # Already root. SmartOS has no Perl in the global zone, only a stub.
+    "$@"
+  elif is_sunos; then
     # shellcheck disable=SC2016 # Perl expands these
     /usr/bin/perl -e '
       use POSIX ();
@@ -2763,6 +2779,13 @@ bsd_resolve_runtime()
       installed_user=$(sed -n 's/^run_user="\(.*\)"$/\1/p' "$_svc_file" | tail -n 1)
     fi
     [ -n "$installed_user" ] || installed_user=root
+  fi
+  if is_smartos_gz; then
+    # /etc is a ramdisk and useradd fails, so no user can be created for the collector
+    if [ "${DBDOT_UNPRIVILEGED:-}" = "true" ]; then
+      error_exit "$LINENO" "The collector can only run as root in the SmartOS global zone, which can't keep added users. Unset DBDOT_UNPRIVILEGED and install again."
+    fi
+    DBDOT_UNPRIVILEGED=false
   fi
   case "${DBDOT_UNPRIVILEGED:-}" in
     true|false) ;;
@@ -3329,6 +3352,7 @@ install_bsd()
   fi
   # Rendered next to the live file, so the rename that installs it is atomic. manifest-import
   # reads only *.xml, so it skips the staged manifest.
+  if is_smartos_gz; then mkdir -p "${_svc_file%/*}"; fi
   _rc_rendered="$_svc_file.new"
   rm -f "$_rc_rendered"
   if is_sunos; then
@@ -3386,7 +3410,7 @@ install_bsd()
     # Import now rather than wait for manifest-import at the next boot. An existing service
     # takes the manifest's changes. Oracle Solaris imports a manifest in /lib/svc/manifest by
     # restarting manifest-import, which runs in the background, so wait for its result.
-    svccfg import "$SUNOS_MANIFEST" > /dev/null 2>&1 || error_exit "$LINENO" "Failed to import $SUNOS_MANIFEST"
+    sunos_import_manifest || error_exit "$LINENO" "Failed to import $SUNOS_MANIFEST"
     sunos_wait_imported || error_exit "$LINENO" "SMF did not import $SUNOS_MANIFEST within 120 seconds. See: svcs -xv $SUNOS_FMRI"
   fi
 
@@ -3402,18 +3426,47 @@ sunos_render_manifest()
   case "$DBDOT_CONFIG_HOME" in
     *"'"* | *'&'* | *'<'* | *'>'*) return 1 ;;
   esac
-  awk -v pkg="$PACKAGE_NAME" -v home="$DBDOT_CONFIG_HOME" -v user="$RUN_USER" -v group="$RUN_GROUP" '
+  # SmartOS rebuilds the SMF repository from the manifests at every boot, so svcadm enable
+  # doesn't last there, and the manifest has to enable the service
+  _smf_enabled=false
+  _smf_ca_file=""
+  if is_smartos_gz; then
+    _smf_enabled=true
+    # The platform's CA bundle, which is in none of the places Go looks
+    _smf_ca_file=/etc/openssl/cert.pem
+  fi
+  awk -v pkg="$PACKAGE_NAME" -v home="$DBDOT_CONFIG_HOME" -v user="$RUN_USER" -v group="$RUN_GROUP" -v enabled="$_smf_enabled" -v cafile="$_smf_ca_file" '
     function ind() { match($0, /^[ \t]*/); return substr($0, 1, RLENGTH) }
     /^[ \t]*<service_bundle type="manifest" name="/ { print ind() "<service_bundle type=\"manifest\" name=\"" pkg "\">"; a++; next }
     /^[ \t]*<service name="application\// { print ind() "<service name=\"application/" pkg "\" type=\"service\" version=\"1\">"; s++; next }
+    /^[ \t]*<create_default_instance enabled="/ { print ind() "<create_default_instance enabled=\"" enabled "\"/>"; d++; next }
     /^[ \t]*<exec_method type="method" name="start" exec="/ {
       print ind() "<exec_method type=\"method\" name=\"start\" exec=\"" home "/" pkg " --config " home "/config.yaml\" timeout_seconds=\"60\">"; x++; next }
     /^[ \t]*<method_context working_directory="/ { print ind() "<method_context working_directory=\"" home "\">"; w++; next }
     /^[ \t]*<method_credential user="/ { print ind() "<method_credential user=\"" user "\" group=\"" group "\"/>"; u++; next }
     /^[ \t]*<envvar name="BINDPLANE_COLLECTOR_HOME" value="/ { print ind() "<envvar name=\"BINDPLANE_COLLECTOR_HOME\" value=\"" home "\"/>"; h++; next }
-    /^[ \t]*<envvar name="BINDPLANE_COLLECTOR_STORAGE" value="/ { print ind() "<envvar name=\"BINDPLANE_COLLECTOR_STORAGE\" value=\"" home "/storage\"/>"; t++; next }
+    /^[ \t]*<envvar name="BINDPLANE_COLLECTOR_STORAGE" value="/ { print ind() "<envvar name=\"BINDPLANE_COLLECTOR_STORAGE\" value=\"" home "/storage\"/>"
+      if (cafile != "") print ind() "<envvar name=\"SSL_CERT_FILE\" value=\"" cafile "\"/>"
+      t++; next }
     { print }
-    END { exit !(a == 1 && s == 1 && x == 1 && w == 1 && u == 1 && h == 1 && t == 1) }' "$1" > "$2" || { rm -f "$2"; return 1; }
+    END { exit !(a == 1 && s == 1 && d == 1 && x == 1 && w == 1 && u == 1 && h == 1 && t == 1) }' "$1" > "$2" || { rm -f "$2"; return 1; }
+}
+
+# sunos_import_manifest imports the installed manifest. A SmartOS manifest enables the service,
+# which would start a new install before manager.yaml is written, so the first import is of a
+# copy that doesn't.
+sunos_import_manifest()
+{
+  if ! is_smartos_gz || [ -n "$(sunos_state)" ]; then
+    svccfg import "$SUNOS_MANIFEST" > /dev/null 2>&1
+    return
+  fi
+  _smf_disabled=$(mktemp "$TMP_DIR/dbdot-smf.XXXXXX") || return 1
+  _smf_rc=0
+  { sed 's/<create_default_instance enabled="true"/<create_default_instance enabled="false"/' "$SUNOS_MANIFEST" > "$_smf_disabled" \
+    && svccfg import "$_smf_disabled" > /dev/null 2>&1; } || _smf_rc=1
+  rm -f "$_smf_disabled"
+  return "$_smf_rc"
 }
 
 # sunos_wait_imported waits up to two minutes until SMF runs the collector as RUN_USER with the

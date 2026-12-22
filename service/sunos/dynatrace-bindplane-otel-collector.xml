@@ -6,7 +6,8 @@
 
   install_unix.sh sets the service name, install directory, binary and runtime user of the
   install on the lines that carry them, writes the result to /lib/svc/manifest/site and
-  imports it. svc.startd runs the collector as a child process (startd/duration child) and
+  imports it. In the SmartOS global zone it writes to /opt/custom/smf instead, runs the
+  collector as root, and enables the instance here, since SmartOS resets SMF at every boot. svc.startd runs the collector as a child process (startd/duration child) and
   starts it again whenever it exits.
 -->
 <service_bundle type="manifest" name="dynatrace-bindplane-otel-collector">
