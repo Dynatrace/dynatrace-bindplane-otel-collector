@@ -39,7 +39,7 @@ The individual upstream Collector changelogs can be found here:
 
 <!-- upstream-end -->
 
-#### Dynatrace distribution changelog:
+#### Dynatrace Bindplane distribution changelog:
 
 ### 💡 Enhancements 💡
 
