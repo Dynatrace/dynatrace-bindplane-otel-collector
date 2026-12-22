@@ -257,6 +257,64 @@ imported() {
 check wait-imported-later    "$(imported 6 dbdot)" ready
 check wait-imported-old-user "$(imported 0 root)"  timeout
 
+# The SmartOS global zone boots from a ramdisk: a user added to /etc is gone after a reboot, and
+# useradd fails. The collector runs as root there, from a manifest in /opt/custom/smf, which
+# SmartOS imports at every boot. A SmartOS zone keeps its /etc, so it installs like other illumos.
+smartos="uname() { case \"\$1\" in -o) echo illumos ;; -v) echo joyent_20261207T202507Z ;; *) echo SunOS ;; esac; }"
+smf_path() {
+  sh -c ". '$WORK/lib.sh'; OS_TYPE=SunOS; uname() { case \"\$1\" in -v) echo $1 ;; *) echo SunOS ;; esac; }
+    zonename() { echo $2; }; build=full; set_build; echo \"\$SUNOS_MANIFEST\"" 2>&1
+}
+check smf-path-smartos-global "$(smf_path joyent_20261207T202507Z global)" "/opt/custom/smf/$full.xml"
+check smf-path-smartos-zone   "$(smf_path joyent_20261207T202507Z web01)"  "/lib/svc/manifest/site/$full.xml"
+check smf-path-illumos-global "$(smf_path illumos-a1b2c3 global)"          "/lib/svc/manifest/site/$full.xml"
+
+smartos_runtime() {
+  DBDOT_UNPRIVILEGED=$1 sh -c ". '$WORK/lib.sh'; OS_TYPE=SunOS; $smartos; zonename() { echo $2; }
+    build=full; set_build; SUNOS_MANIFEST='$WORK/none'; bsd_resolve_runtime; echo \"\$DBDOT_UNPRIVILEGED \$RUN_USER \$RUN_GROUP\"" 2>&1
+}
+check runtime-smartos-global-default "$(smartos_runtime '' global)"    "false root root"
+check runtime-smartos-global-root    "$(smartos_runtime false global)" "false root root"
+check runtime-smartos-zone-default   "$(smartos_runtime '' web01)"     "true dbdot dbdot"
+case "$(smartos_runtime true global)" in
+  *"SmartOS global zone"*"root"*) ok runtime-smartos-global-refuses-user ;;
+  *) ko runtime-smartos-global-refuses-user ;;
+esac
+
+# The SMF repository is rebuilt at every boot, so the manifest itself enables the service. The
+# first import must not, since manager.yaml isn't written yet. An upgrade imports it as it is.
+smartos_render() {
+  sh -c ". '$WORK/lib.sh'; OS_TYPE=SunOS; $smartos; zonename() { echo $1; }; build=full; set_build
+    RUN_USER=root; RUN_GROUP=root; sunos_render_manifest '$SMF_DIR/$full.xml' '$WORK/smf-gz'" > /dev/null 2>&1
+  sed -n 's/^ *<create_default_instance enabled="\(.*\)"\/>$/\1/p' "$WORK/smf-gz"
+}
+check smf-enabled-smartos-zone   "$(smartos_render web01)"  false
+check smf-enabled-smartos-global "$(smartos_render global)" true
+# Go looks for CA certificates in none of the places SmartOS keeps its bundle, so the manifest
+# names the file. Without it the collector trusts no server. Other SunOS systems don't get it.
+smartos_render global > /dev/null
+check smf-ca-file-smartos-global "$(grep -c '^ *<envvar name="SSL_CERT_FILE" value="/etc/openssl/cert.pem"/>$' "$WORK/smf-gz")" 1
+if command -v xmllint > /dev/null 2>&1; then
+  if xmllint --noout --nonet "$WORK/smf-gz" 2>/dev/null; then ok smf-smartos-well-formed; else ko smf-smartos-well-formed; fi
+fi
+smartos_render web01 > /dev/null
+check smf-ca-file-smartos-zone "$(grep -c SSL_CERT_FILE "$WORK/smf-gz")" 0
+smartos_render global > /dev/null
+smartos_import() {
+  : > "$WORK/import-log"
+  sh -c ". '$WORK/lib.sh'; trap - EXIT; OS_TYPE=SunOS; $smartos; zonename() { echo global; }; build=full; set_build
+    TMP_DIR='$WORK'; SUNOS_MANIFEST='$WORK/smf-gz'; sunos_state() { echo '$1'; }
+    svccfg() { sed -n 's/^ *<create_default_instance enabled=\"\(.*\)\"\/>\$/\1/p' \"\$2\" >> '$WORK/import-log'; }
+    sunos_import_manifest" > /dev/null 2>&1
+  cat "$WORK/import-log"
+}
+check import-smartos-new-disabled    "$(smartos_import '')"     false
+check import-smartos-upgrade-enabled "$(smartos_import online)" true
+
+# SmartOS's perl is a stub that only prints how to get perl, and root has no user to drop to
+check run-as-root-sunos "$(sh -c ". '$WORK/lib.sh'; OS_TYPE=SunOS; COLLECTOR_USER=root; COLLECTOR_GROUP=root
+  run_as_collector /bin/sh -c 'echo ran \"\$1\"' sh it" 2>&1)" "ran it"
+
 # The packaged manifest is well-formed XML, when xmllint is there to check it
 if command -v xmllint > /dev/null 2>&1; then
   if xmllint --noout --nonet "$SMF_DIR/$full.xml" 2>/dev/null; then ok smf-template-well-formed; else ko smf-template-well-formed; fi
