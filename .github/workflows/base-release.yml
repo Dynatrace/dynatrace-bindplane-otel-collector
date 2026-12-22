@@ -260,17 +260,6 @@ jobs:
             dist/digests.txt
           retention-days: 7
           overwrite: true
-      # The release workflow puts this changelog into the build's section of the
-      # release notes.
-      - name: Upload changelog
-        if: ${{ !inputs.dry-run }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: changelog-${{ inputs.product }}
-          path: dist/CHANGELOG.md
-          if-no-files-found: error
-          retention-days: 7
-          overwrite: true
       # Create artifact bundles (one per OS) and upload to release
       - name: Create artifact archives
         run: ./scripts/ci/create-artifact-bundles.sh ${{ env.VERSION }} ${{ inputs.product }}
