@@ -1,8 +1,10 @@
 <!-- ## Important (read before submitting)
-In order for changes to be captured in changelog correctly please add one of the following prefixes to the title. **Note** the parenthesis are optional and so is any text in them.
-- `feat(OPTIONAL):` = New features
-- `fix(OPTIONAL):` = Bug fixes
-- `deps(OPTIONAL):` = Dependency updates, primarily Renovate
+Changes are recorded in the changelogs through a `.chloggen/*.yaml` entry: run `make chlog-new`, fill in the
+new file and commit it. Its `change_logs` field picks the builds: leave it empty for both, or set `[full]` or
+`[slim]`. See "Adding a changelog entry" in CONTRIBUTING.md.
+
+Pull requests that need no entry (e.g. CI, test or documentation changes) get the `Skip Changelog` label.
+Pull requests with a `chore` or `deps` title (`chore: ...`, `deps(scope): ...`) need none.
 -->
 
 
