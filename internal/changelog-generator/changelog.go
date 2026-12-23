@@ -37,7 +37,7 @@ const (
 // After this function runs, the boundary markers are removed and only the
 // rendered content (or nothing) remains.
 func FillUpstreamPlaceholders(path string, content UpstreamContent) error {
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) //#nosec G304 -- the changelog path is a command line flag
 	if err != nil {
 		return fmt.Errorf("reading changelog: %w", err)
 	}
@@ -56,7 +56,7 @@ func FillUpstreamPlaceholders(path string, content UpstreamContent) error {
 		s = strings.ReplaceAll(s, "\n\n"+upstreamEndMarker, "\n")
 	}
 
-	return os.WriteFile(path, []byte(s), 0o644)
+	return os.WriteFile(path, []byte(s), 0o600)
 }
 
 // removeUpstreamSection removes everything between <!-- upstream-start --> and

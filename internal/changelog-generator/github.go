@@ -322,7 +322,7 @@ func (c *githubClient) do(ctx context.Context, method, url string, body []byte, 
 		}
 
 		respBody, readErr := io.ReadAll(resp.Body)
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		if readErr != nil {
 			return nil, fmt.Errorf("reading response body: %w", readErr)
 		}

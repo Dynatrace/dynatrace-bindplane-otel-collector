@@ -1,6 +1,8 @@
 // Copyright Dynatrace LLC
 // SPDX-License-Identifier: Apache-2.0
 
+// Command changelog-generator fills the upstream section of a build's changelog with the
+// upstream Collector changes for the components in that build's manifest.
 package main
 
 import (
@@ -11,9 +13,9 @@ import (
 )
 
 func main() {
-	manifestPath := flag.String("manifest", "manifest.yaml", "Path to manifest.yaml")
+	manifestPath := flag.String("manifest", "manifests/dynatrace-bindplane-otel-collector/manifest.yaml", "Path to the build's manifest.yaml")
 	configPath := flag.String("config", "internal/changelog-generator/config.yaml", "Path to allow/denylist config")
-	changelogPath := flag.String("changelog", "CHANGELOG.md", "Path to CHANGELOG.md")
+	changelogPath := flag.String("changelog", "CHANGELOG.md", "Path to the build's changelog")
 	dryRun := flag.Bool("dry-run", false, "Print generated changelog to stdout without modifying files")
 	flag.Parse()
 

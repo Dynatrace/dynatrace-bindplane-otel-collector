@@ -1,6 +1,6 @@
-module github.com/Dynatrace/dynatrace-otel-collector/internal/changelog-generator
+module github.com/dynatrace/dynatrace-bindplane-otel-collector/internal/changelog-generator
 
-go 1.27.5
+go 1.26.11
 
 require (
 	golang.org/x/mod v0.44.0

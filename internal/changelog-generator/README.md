@@ -32,9 +32,9 @@ GITHUB_TOKEN=$(gh auth token) ./bin/changelog-generator -dry-run \
 
 | Flag | Default | Description |
 |------|---------|-------------|
-| `-manifest` | `manifest.yaml` | Path to `manifest.yaml` |
+| `-manifest` | `manifests/dynatrace-bindplane-otel-collector/manifest.yaml` | Path to the build's `manifest.yaml` |
 | `-config` | `internal/changelog-generator/config.yaml` | Path to allow/denylist config |
-| `-changelog` | `CHANGELOG.md` | Path to `CHANGELOG.md` |
+| `-changelog` | `CHANGELOG.md` | Path to the build's changelog |
 | `-dry-run` | `false` | Print to stdout without modifying files |
 
 ## Building
@@ -90,25 +90,6 @@ Component IDs are derived from `manifest.yaml` gomod paths:
 | `.../extension/storage/filestorage` | `extension/filestorage` |
 
 The type suffix is stripped from the last path segment (e.g. `filelogreceiver` → `filelog`).
-
-## GitHub Actions Workflow
-
-The tool is wrapped by `.github/workflows/upstream-changelog.yml`, which:
-
-1. Runs `make chlog-update` to consume distro entries and write the scaffold.
-2. Runs this tool to fill the upstream placeholders.
-3. Bumps `dist.version` in `manifest.yaml` and `OTEL_UPSTREAM_VERSION` in `Makefile`.
-4. Opens a PR labelled `Skip Changelog` for human review.
-
-```
-Actions → "Generate Upstream Changelog" → Run workflow
-
-Inputs:
-  core_pr_url    (required)  upstream core "prepare release" PR URL
-  contrib_pr_url (required)  upstream contrib "prepare release" PR URL
-  extra_pr_urls  (optional)  comma-separated additional PR URLs for multi-version upgrades
-  dist_version   (optional)  e.g. 0.46.0 — auto-bumps minor version if omitted
-```
 
 ## Running Tests
 
