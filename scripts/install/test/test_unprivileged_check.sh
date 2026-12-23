@@ -97,10 +97,10 @@ run_case true-no-sudo          systemctl true   root  no     no   warn
 run_case false-no-sudo         systemctl false  no    no     no   skip
 run_case sysv-default          service   unset  no    no     no   skip
 run_case sysv-true             service   true   no    no     no   skip
-# The slim package still runs the collector as root, so the check skips it.
+# The slim package runs the collector as the runtime user too.
 case_build=slim
-run_case slim-default          systemctl unset  no    no     no   skip
-run_case slim-true             systemctl true   no    no     no   skip
+run_case slim-default          systemctl unset  no    no     no   warn
+run_case slim-true             systemctl true   no    no     no   warn
 case_build=full
 [ -n "$KEEP" ] || rm -rf "$WORK"
 echo "pass=$pass fail=$fail"; [ $fail -eq 0 ]

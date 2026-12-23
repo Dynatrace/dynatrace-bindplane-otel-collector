@@ -73,9 +73,9 @@ For more information on configuring the agent, see the [OpenTelemetry docs](http
 
 **Permissions**
 
-A new install runs the `dynatrace-bindplane-otel-collector` service as the unprivileged `dbdot` user. An install that ran the collector as root, which every version up to v1.5.1 did by default, keeps running it as root when you upgrade it. The package prints a note when it does.
+A new install runs the `dynatrace-bindplane-otel-collector` service as the unprivileged `dbdot` user. An install that ran the collector as root, which every version up to v1.5.1 (v1.6.3 for the slim build) did by default, keeps running it as root when you upgrade it. The package prints a note when it does.
 
-The slim build, `dynatrace-bindplane-otel-collector-slim`, still runs the collector as root by default. This section doesn't apply to it.
+The slim build, `dynatrace-bindplane-otel-collector-slim`, works the same way. Its service, unit file, drop-in directory, install directory under `/opt`, package override files and sudoers drop-in use the name `dynatrace-bindplane-otel-collector-slim` in place of `dynatrace-bindplane-otel-collector`. It runs the collector as the same `dbdot` user.
 
 The service's unit file, `/usr/lib/systemd/system/dynatrace-bindplane-otel-collector.service`, runs the collector as `DBDOT_USER`, which is `dbdot` by default (see [Package configuration](#package-configuration)). An install that runs it as root also has a drop-in from the package, `/etc/systemd/system/dynatrace-bindplane-otel-collector.service.d/10-package-customizations-username.conf`, that sets `User=root`.
 
@@ -163,11 +163,14 @@ To undo your own changes, remove only your drop-in file.
 ### Downgrades
 
 Don't downgrade an install that runs the collector as `dbdot` to v1.5.1 or
-older with `apt`, `dnf`, `zypper` or `rpm`. Those versions' package scripts
-run as root over the files that the `dbdot` user owns. Uninstall the package,
-remove `/opt/dynatrace-bindplane-otel-collector`, and install the older version
-instead. For the same reason, remote updates from Bindplane can't roll an
-install that runs as `dbdot` back to v1.5.1 or older.
+older (v1.6.3 or older for the slim build) with `apt`, `dnf`, `zypper` or
+`rpm`. Those versions' package scripts run as root over the files that the
+`dbdot` user owns. Uninstall the package, remove its install directory
+(`/opt/dynatrace-bindplane-otel-collector`, or
+`/opt/dynatrace-bindplane-otel-collector-slim` for the slim build), and
+install the older version instead. For the same reason, remote updates from
+Bindplane can't roll an install that runs as `dbdot` back to one of those
+versions.
 
 ### Remote updates as a non-root user
 
@@ -185,9 +188,10 @@ systemctl stop dynatrace-bindplane-otel-collector.service
 The updater never changes the systemd unit file. Package installs and upgrades
 update it.
 
-An install of v1.5.1 or older that set `DBDOT_UNPRIVILEGED=true` has no
-sudoers drop-in. Upgrade it once with the package manager or the install
-script; a remote update to this version fails until then.
+An install of v1.5.1 or older (v1.6.3 or older for the slim build) that set
+`DBDOT_UNPRIVILEGED=true` has no sudoers drop-in. Upgrade it once with the
+package manager or the install script; a remote update to this version fails
+until then.
 
 Remote updates as a non-root user require:
 
