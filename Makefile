@@ -573,6 +573,12 @@ check-support-scripts:
 	shellcheck -s sh -S warning scripts/support/create-support-bundle.sh scripts/support/test/*.sh
 	sh scripts/support/test/run_tests.sh
 
+# Lints the script that writes the GitHub release notes from the changelogs and runs its tests.
+.PHONY: check-release-notes-script
+check-release-notes-script:
+	shellcheck -s sh -S warning scripts/ci/release-notes.sh scripts/ci/test/test_release_notes.sh
+	sh scripts/ci/test/test_release_notes.sh
+
 # This target checks that license copyright header is on every source file
 .PHONY: check-license
 check-license:

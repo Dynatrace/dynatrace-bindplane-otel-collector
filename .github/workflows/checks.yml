@@ -473,3 +473,5 @@ jobs:
         run: make check-install-scripts
       - name: Check Support Bundle Script
         run: make check-support-scripts
+      - name: Check Release Notes Script
+        run: make check-release-notes-script
