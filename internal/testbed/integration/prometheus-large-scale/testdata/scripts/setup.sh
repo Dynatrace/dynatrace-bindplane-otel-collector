@@ -82,6 +82,16 @@ MONITOR_NAME=kube-proxy-monitor NAMESPACE=kube-system POD_SELECTOR_KEY=k8s-app P
     envsubst '${MONITOR_NAME} ${NAMESPACE} ${POD_SELECTOR_KEY} ${POD_SELECTOR_VALUE}' \
     < "${MONITOR_DIR}/podmonitor-kube-proxy.yaml" | kubectl apply -f -
 
+# Redis: a single small Redis with a redis_exporter sidecar on the named port
+# "metrics". redis.yaml also creates the redis namespace, where the monitor is created.
+echo "Deploying Redis..."
+kubectl apply -f "$(dirname "${BASH_SOURCE[0]}")/../redis.yaml"
+kubectl rollout status deployment/redis -n redis --timeout=120s
+MONITOR_NAME=redis-monitor NAMESPACE=redis POD_SELECTOR_KEY=app.kubernetes.io/name POD_SELECTOR_VALUE=redis \
+ENDPOINT_PORT_NAME=metrics ENDPOINT_PATH=/metrics ENDPOINT_SCHEME=http \
+    envsubst '${MONITOR_NAME} ${NAMESPACE} ${POD_SELECTOR_KEY} ${POD_SELECTOR_VALUE} ${ENDPOINT_PORT_NAME} ${ENDPOINT_PATH} ${ENDPOINT_SCHEME}' \
+    < "${MONITOR_DIR}/podmonitor-redis.yaml" | kubectl apply -f -
+
 # --- Helm repos ------------------------------------------------------------
 helm repo add open-telemetry https://open-telemetry.github.io/opentelemetry-helm-charts
 helm repo update
