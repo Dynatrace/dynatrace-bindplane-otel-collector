@@ -1,0 +1,80 @@
+name: changelog
+
+# Checks the changelog entries of a pull request, like the Dynatrace OTel
+# Collector's changelog workflow:
+#   - every .chloggen/*.yaml entry passes `make chlog-validate`
+#   - the pull request adds a .chloggen/*.yaml entry
+#   - the pull request does not edit CHANGELOG.md or CHANGELOG-slim.md, which
+#     `make chlog-update` writes during release prep
+#
+# The last two checks are skipped for pull requests with the "Skip Changelog"
+# label or a chore or deps title (e.g. "chore: v1.2.3 release prep",
+# "deps(scope): ..."). See CONTRIBUTING.md.
+on:
+  pull_request:
+    types: [opened, ready_for_review, synchronize, reopened, labeled, unlabeled, edited]
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changelog:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The entry checks diff the pull request against its merge base.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: internal/tools/go.mod
+          cache-dependency-path: internal/tools/go.sum
+      - name: Install chloggen
+        run: cd internal/tools && go install go.opentelemetry.io/build-tools/chloggen
+      - name: Validate changelog entries
+        run: make chlog-validate
+      - name: Check changelog entries
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          SKIP_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'Skip Changelog') }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$SKIP_LABEL" = true ]; then
+            echo 'Skipped: the pull request has the "Skip Changelog" label.'
+            exit 0
+          fi
+          if printf '%s\n' "$TITLE" | grep -Eq '^(chore|deps)(\([^)]*\))?!?:'; then
+            echo 'Skipped: the pull request has a chore or deps title.'
+            exit 0
+          fi
+
+          hint='If this pull request needs no changelog entry, add the "Skip Changelog" label. See CONTRIBUTING.md.'
+          base=$(git merge-base "origin/$BASE_REF" "$HEAD_SHA")
+          failed=0
+
+          if [ -n "$(git diff --name-only "$base" "$HEAD_SHA" -- CHANGELOG.md CHANGELOG-slim.md)" ]; then
+            echo "::error::CHANGELOG.md and CHANGELOG-slim.md are written by 'make chlog-update' during release prep. Add a .chloggen/*.yaml entry instead of editing them. $hint"
+            failed=1
+          fi
+
+          added=$(git diff --diff-filter=A --name-only "$base" "$HEAD_SHA" -- .chloggen \
+            | grep -E '^\.chloggen/[^/]+\.ya?ml$' | grep -vE '^\.chloggen/(TEMPLATE|config)\.yaml$' || true)
+          if [ -z "$added" ]; then
+            echo "::error::No changelog entry added. Run 'make chlog-new' and fill in the new .chloggen/*.yaml file. $hint"
+            failed=1
+          else
+            echo "Changelog entries added:"
+            echo "$added"
+          fi
+
+          exit "$failed"

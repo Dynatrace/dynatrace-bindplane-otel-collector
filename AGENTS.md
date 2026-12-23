@@ -67,6 +67,12 @@ trailer by default; please disable or strip it before committing.
 - `make add-license` - Add license headers to source files
 - `make check-license` - Check license headers
 
+### Changelog Commands
+- `make chlog-new` - Create a changelog entry in `.chloggen/` from the template. Every PR needs one unless it has the `Skip Changelog` label or a `chore`/`deps` title. Its `change_logs` field picks the builds: empty for both, `[full]` or `[slim]` (see "Picking `change_logs`" in `docs/releasing.md`)
+- `make chlog-validate` - Validate the `.chloggen/` entries
+- `make chlog-preview` - Print what `chlog-update` would add to each changelog
+- `make chlog-update VERSION=vX.Y.Z [UPSTREAM_PRS="<core PR URL> <contrib PR URL>"]` - Release prep: write the entries into `CHANGELOG.md` and `CHANGELOG-slim.md` and fill their upstream sections (`UPSTREAM_PRS` needs `GITHUB_TOKEN`). Never edit the CHANGELOG files directly
+
 ### Release Commands
 - `make release version=vX.X.X` - Create and push release tags (`vX.X.X` releases the full and the slim build into one GitHub release)
 - `make release-test` - Test release process locally (`DISTRO=slim` for the slim build)
