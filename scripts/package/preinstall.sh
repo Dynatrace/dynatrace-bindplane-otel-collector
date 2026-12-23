@@ -18,10 +18,10 @@ set -e
 # Read's optional package overrides. Users should deploy the override
 # file before installing DBDOT for the first time. The override should
 # not be modified unless uninstalling and re-installing.
-[ -f /etc/default/dynatrace-bindplane-otel-collector ] && . /etc/default/dynatrace-bindplane-otel-collector
-[ -f /etc/sysconfig/dynatrace-bindplane-otel-collector ] && . /etc/sysconfig/dynatrace-bindplane-otel-collector
+[ -f /etc/default/{{.ProjectName}} ] && . /etc/default/{{.ProjectName}}
+[ -f /etc/sysconfig/{{.ProjectName}} ] && . /etc/sysconfig/{{.ProjectName}}
 
-: "${DBDOT_CONFIG_HOME:=/opt/dynatrace-bindplane-otel-collector}"
+: "${DBDOT_CONFIG_HOME:=/opt/{{.ProjectName}}}"
 : "${DBDOT_SKIP_RUNTIME_USER_CREATION:=false}"
 
 # Whether or not to run the collector as an unprivileged user. When the
@@ -163,12 +163,12 @@ check_runtime_user_change() {
 
     # Name the override file to set the values in. Both are sourced, and
     # /etc/sysconfig last, so it wins. rpm passes a number as $1, dpkg a word.
-    override_file="/etc/default/dynatrace-bindplane-otel-collector"
-    if [ -f /etc/sysconfig/dynatrace-bindplane-otel-collector ]; then
-        override_file="/etc/sysconfig/dynatrace-bindplane-otel-collector"
+    override_file="/etc/default/{{.ProjectName}}"
+    if [ -f /etc/sysconfig/{{.ProjectName}} ]; then
+        override_file="/etc/sysconfig/{{.ProjectName}}"
     elif [ ! -f "$override_file" ]; then
         case "$1" in
-            [0-9]*) override_file="/etc/sysconfig/dynatrace-bindplane-otel-collector" ;;
+            [0-9]*) override_file="/etc/sysconfig/{{.ProjectName}}" ;;
         esac
     fi
 
@@ -201,12 +201,12 @@ check_runtime_user_change() {
 # same.
 # shellcheck disable=SC2034 # postinstall.sh reads kept_root and ignored_value.
 resolve_unprivileged() {
-    unit_file="/usr/lib/systemd/system/dynatrace-bindplane-otel-collector.service"
-    unit_override="/etc/systemd/system/dynatrace-bindplane-otel-collector.service"
-    dropin_dir="/etc/systemd/system/dynatrace-bindplane-otel-collector.service.d"
-    run_dropin_dir="/run/systemd/system/dynatrace-bindplane-otel-collector.service.d"
+    unit_file="/usr/lib/systemd/system/{{.ProjectName}}.service"
+    unit_override="/etc/systemd/system/{{.ProjectName}}.service"
+    dropin_dir="/etc/systemd/system/{{.ProjectName}}.service.d"
+    run_dropin_dir="/run/systemd/system/{{.ProjectName}}.service.d"
     user_dropin="${dropin_dir}/10-package-customizations-username.conf"
-    binary="${DBDOT_CONFIG_HOME}/dynatrace-bindplane-otel-collector"
+    binary="${DBDOT_CONFIG_HOME}/{{.ProjectName}}"
     updater="${DBDOT_CONFIG_HOME}/updater"
 
     # The user the package runs the service as: the one in its User= drop-in,

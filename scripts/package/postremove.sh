@@ -19,11 +19,11 @@ set -e
 # Read's optional package overrides. Users should deploy the override
 # file before installing DBDOT for the first time. The override should
 # not be modified unless uninstalling and re-installing.
-[ -f /etc/default/dynatrace-bindplane-otel-collector ] && . /etc/default/dynatrace-bindplane-otel-collector
-[ -f /etc/sysconfig/dynatrace-bindplane-otel-collector ] && . /etc/sysconfig/dynatrace-bindplane-otel-collector
+[ -f /etc/default/{{.ProjectName}} ] && . /etc/default/{{.ProjectName}}
+[ -f /etc/sysconfig/{{.ProjectName}} ] && . /etc/sysconfig/{{.ProjectName}}
 
 # The collectors installation directory
-: "${DBDOT_CONFIG_HOME:=/opt/dynatrace-bindplane-otel-collector}"
+: "${DBDOT_CONFIG_HOME:=/opt/{{.ProjectName}}}"
 
 # Check if this is an uninstall or an upgrade
 # RPM: $1 is the number of packages remaining that provide this package
@@ -104,14 +104,14 @@ if is_uninstall "$1"; then
         remove_file_or_dir "${DBDOT_CONFIG_HOME}/log"
         remove_file_or_dir "${DBDOT_CONFIG_HOME}/VERSION.txt"
         remove_file_or_dir "${DBDOT_CONFIG_HOME}/updater"
-        remove_file_or_dir "${DBDOT_CONFIG_HOME}/dynatrace-bindplane-otel-collector"
+        remove_file_or_dir "${DBDOT_CONFIG_HOME}/{{.ProjectName}}"
         remove_file_or_dir "${DBDOT_CONFIG_HOME}/install"
     fi
 
     # Remove the service definitions written by postinstall.sh.
-    remove_file_or_dir "/usr/lib/systemd/system/dynatrace-bindplane-otel-collector.service"
-    remove_file_or_dir "/etc/systemd/system/dynatrace-bindplane-otel-collector.service.d"
-    remove_file_or_dir "/etc/init.d/dynatrace-bindplane-otel-collector"
+    remove_file_or_dir "/usr/lib/systemd/system/{{.ProjectName}}.service"
+    remove_file_or_dir "/etc/systemd/system/{{.ProjectName}}.service.d"
+    remove_file_or_dir "/etc/init.d/{{.ProjectName}}"
     if command -v systemctl > /dev/null 2>&1; then
         systemctl daemon-reload || true
     fi

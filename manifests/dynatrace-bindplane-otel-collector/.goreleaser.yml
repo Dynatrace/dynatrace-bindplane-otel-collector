@@ -8,6 +8,11 @@ partial:
 
 project_name: dynatrace-bindplane-otel-collector
 
+# Values for the package scripts, which goreleaser renders as templates (see
+# templated_scripts in nfpms).
+variables:
+  display_name: Dynatrace Bindplane Distribution of OpenTelemetry Collector
+
 before:
   hooks:
     - make release-prep-gpg CURR_VERSION={{ .Version }}
@@ -213,7 +218,9 @@ nfpms:
           mode: 0750
           owner: root
           group: root
-    scripts:
+    # Templates: {{.ProjectName}} is the package, service and binary name and
+    # {{.Var.display_name}} the service description.
+    templated_scripts:
       preinstall: ./scripts/package/preinstall.sh
       postinstall: ./scripts/package/postinstall.sh
       preremove: ./scripts/package/preremove.sh

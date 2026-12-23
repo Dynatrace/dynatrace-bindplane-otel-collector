@@ -27,7 +27,8 @@ pass=0; fail=0
 
 for f in remove_sudoers install_sudoers; do
   sed -n "/^$f() {\$/,/^}\$/p" "$PKG/postinstall.sh"
-done | sed 's#^  systemctl_paths=.*#  systemctl_paths="$ROOT/systemctl"#' > "$WORK/lib.sh"
+done | sed -e 's#{{\.ProjectName}}#dynatrace-bindplane-otel-collector#g' \
+  -e 's#^  systemctl_paths=.*#  systemctl_paths="$ROOT/systemctl"#' > "$WORK/lib.sh"
 
 # The visudo stub accepts every file, only files without requiretty as sudo-rs
 # does, or no file.
