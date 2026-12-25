@@ -233,6 +233,21 @@ jobs:
           cat > ci-signing-key.asc <<'EOF'
           ${{ secrets.GPG_PRIVATE_SIGNING_KEY }}
           EOF
+      # By default goreleaser's changelog starts at the newest tag before this
+      # one, even if that release failed and was never published, so the notes
+      # miss everything users have not received yet. Start it at the newest
+      # published release before this tag instead. Rehearsals keep the default.
+      - name: Find previous release
+        if: ${{ !inputs.dry-run }}
+        run: |
+          published=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 100 --json tagName --jq '.[].tagName')
+          prev=$(printf '%s\n' "$published" "$TAG" | grep -xE 'v[0-9]+\.[0-9]+\.[0-9]+' | sort -uV | awk -v tag="$TAG" '$0 == tag { exit } { prev = $0 } END { print prev }')
+          echo "Previous release: ${prev:-none, goreleaser picks the previous tag}"
+          if [ -n "$prev" ]; then
+            echo "GORELEASER_PREVIOUS_TAG=$prev" >> "$GITHUB_ENV"
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
