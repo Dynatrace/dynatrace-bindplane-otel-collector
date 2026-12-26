@@ -1,6 +1,6 @@
 module github.com/dynatrace/dynatrace-bindplane-otel-collector/internal/testbed/integration
 
-go 1.26.11
+go 1.27.0
 
 require (
 	github.com/coreos/go-oidc/v3 v3.22.0
@@ -16,9 +16,9 @@ require (
 	github.com/prometheus/client_golang v1.25.0
 	github.com/stretchr/testify v1.12.1
 	github.com/testcontainers/testcontainers-go v0.45.0
-	github.com/twmb/franz-go v1.22.4
+	github.com/twmb/franz-go v1.22.5
 	github.com/twmb/franz-go/pkg/kadm v1.20.1
-	github.com/twmb/franz-go/pkg/kfake v0.0.0-20261127044302-899cc3164d3c
+	github.com/twmb/franz-go/pkg/kfake v0.0.0-20261223045904-d440928ec96b
 	go.opentelemetry.io/collector/consumer/consumertest v0.167.0
 	go.opentelemetry.io/collector/pdata v1.73.0
 	go.opentelemetry.io/otel v1.48.0
@@ -44,7 +44,6 @@ require (
 	github.com/docker/go-connections v0.8.2 // indirect
 	github.com/docker/go-units v0.5.0 // indirect
 	github.com/ebitengine/purego v0.11.3 // indirect
-	github.com/emicklei/go-restful/v3 v3.13.0 // indirect
 	github.com/felixge/httpsnoop v1.1.0 // indirect
 	github.com/foxboron/go-tpm-keyfiles v0.0.0-20260902202739-8c9c2d1005f4 // indirect
 	github.com/fxamacker/cbor/v2 v2.10.0 // indirect
@@ -54,18 +53,10 @@ require (
 	github.com/go-ole/go-ole v1.3.0 // indirect
 	github.com/go-openapi/jsonpointer v1.0.3 // indirect
 	github.com/go-openapi/jsonreference v1.0.2 // indirect
-	github.com/go-openapi/swag v0.29.3 // indirect
-	github.com/go-openapi/swag/cmdutils v0.29.3 // indirect
 	github.com/go-openapi/swag/conv v0.29.3 // indirect
-	github.com/go-openapi/swag/fileutils v0.29.3 // indirect
 	github.com/go-openapi/swag/jsonutils v0.29.3 // indirect
-	github.com/go-openapi/swag/loading v0.29.3 // indirect
-	github.com/go-openapi/swag/mangling v0.29.3 // indirect
-	github.com/go-openapi/swag/netutils v0.29.3 // indirect
 	github.com/go-openapi/swag/pools v0.29.3 // indirect
-	github.com/go-openapi/swag/stringutils v0.29.3 // indirect
 	github.com/go-openapi/swag/typeutils v0.29.3 // indirect
-	github.com/go-openapi/swag/yamlutils v0.29.3 // indirect
 	github.com/go-viper/mapstructure/v2 v2.5.0 // indirect
 	github.com/gobwas/glob v1.1.0 // indirect
 	github.com/gogo/googleapis v1.4.1 // indirect
@@ -119,7 +110,7 @@ require (
 	github.com/spf13/pflag v1.0.10 // indirect
 	github.com/tklauser/go-sysconf v0.4.0 // indirect
 	github.com/tklauser/numcpus v0.12.0 // indirect
-	github.com/twmb/franz-go/pkg/kmsg v1.15.2 // indirect
+	github.com/twmb/franz-go/pkg/kmsg v1.15.3 // indirect
 	github.com/x448/float16 v0.8.4 // indirect
 	github.com/yusufpapurcu/wmi v1.2.4 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.2 // indirect
@@ -228,16 +219,16 @@ require (
 	gopkg.in/evanphx/json-patch.v4 v4.13.0 // indirect
 	gopkg.in/inf.v0 v0.9.1 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
-	k8s.io/api v0.37.4 // indirect
-	k8s.io/apimachinery v0.37.4 // indirect
-	k8s.io/client-go v0.37.4 // indirect
+	k8s.io/api v0.38.0 // indirect
+	k8s.io/apimachinery v0.38.0 // indirect
+	k8s.io/client-go v0.38.0 // indirect
 	k8s.io/klog/v2 v2.140.0 // indirect
-	k8s.io/kube-openapi v0.0.0-20260821135717-be32def86098 // indirect
-	k8s.io/metrics v0.37.4 // indirect
+	k8s.io/kube-openapi v0.0.0-20261014044854-ca3452a79603 // indirect
+	k8s.io/metrics v0.38.0 // indirect
 	k8s.io/utils v0.0.0-20261203222508-229abab9d2c4 // indirect
 	sigs.k8s.io/json v0.0.0-20260909141634-11ed52e25bc5 // indirect
 	sigs.k8s.io/randfill v1.0.0 // indirect
-	sigs.k8s.io/structured-merge-diff/v6 v6.4.2 // indirect
+	sigs.k8s.io/structured-merge-diff/v7 v7.0.1 // indirect
 	sigs.k8s.io/yaml v1.6.0 // indirect
 )
 
