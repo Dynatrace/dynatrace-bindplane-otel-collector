@@ -8,7 +8,7 @@ project_name: dynatrace-bindplane-otel-collector
 # manifests are published, to ghcr.io/dynatrace/dynatrace-bindplane-otel-collector-nightly*, a package
 # separate from the release images (ghcr.io/dynatrace/dynatrace-bindplane-otel-collector, built by
 # .goreleaser.yml — mirror image-content changes between the two).
-# Nightlies ship amd64/arm64 only; no ppc64le.
+# Nightlies ship amd64/arm64 only; no ppc64le or s390x.
 #
 # The workflow must set two env vars:
 #   NIGHTLY_TAG         image tag — edge-<edge components commit>
