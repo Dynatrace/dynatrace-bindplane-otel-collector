@@ -56,16 +56,18 @@ jobs:
       distro: slim
       goreleaser_config: manifests/dynatrace-bindplane-otel-collector-slim/.goreleaser.yml
       goos: '[ "linux", "darwin", "windows" ]'
-      goarch: '[ "amd64", "arm64", "arm", "ppc64", "ppc64le" ]'
+      goarch: '[ "amd64", "arm64", "arm", "ppc64", "ppc64le", "s390x" ]'
       # Keep in sync with the ignore list of the goreleaser config.
       exclude: >-
         [
           { "GOOS": "darwin", "GOARCH": "arm" },
           { "GOOS": "darwin", "GOARCH": "ppc64" },
           { "GOOS": "darwin", "GOARCH": "ppc64le" },
+          { "GOOS": "darwin", "GOARCH": "s390x" },
           { "GOOS": "windows", "GOARCH": "arm" },
           { "GOOS": "windows", "GOARCH": "ppc64" },
-          { "GOOS": "windows", "GOARCH": "ppc64le" }
+          { "GOOS": "windows", "GOARCH": "ppc64le" },
+          { "GOOS": "windows", "GOARCH": "s390x" }
         ]
     secrets:
       GORELEASER_KEY: ${{ secrets.GORELEASER_KEY }}

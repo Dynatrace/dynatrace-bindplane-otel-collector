@@ -336,7 +336,7 @@ else
 endif
 
 .PHONY: build-linux
-build-linux: build-linux-amd64 build-linux-arm64 build-linux-arm build-linux-ppc64 build-linux-ppc64le
+build-linux: build-linux-amd64 build-linux-arm64 build-linux-arm build-linux-ppc64 build-linux-ppc64le build-linux-s390x
 
 .PHONY: build-darwin
 build-darwin: build-darwin-amd64 build-darwin-arm64
@@ -351,6 +351,10 @@ build-linux-ppc64:
 .PHONY: build-linux-ppc64le
 build-linux-ppc64le:
 	CGO_ENABLED=0 GOOS=linux GOARCH=ppc64le $(MAKE) build-binaries -j2
+
+.PHONY: build-linux-s390x
+build-linux-s390x:
+	CGO_ENABLED=0 GOOS=linux GOARCH=s390x $(MAKE) build-binaries -j2
 
 .PHONY: build-linux-amd64
 build-linux-amd64:
@@ -383,7 +387,7 @@ build-windows-arm64:
 # Platforms the slim build is released for. Goreleaser's before hook in the slim
 # config calls build-all-slim. Unlike the full build there is no Windows MSI:
 # the slim Windows artifacts are the amd64 and arm64 zips only.
-SLIM_RELEASE_PLATFORMS := linux-amd64 linux-arm64 linux-arm linux-ppc64 linux-ppc64le darwin-amd64 darwin-arm64 windows-amd64 windows-arm64
+SLIM_RELEASE_PLATFORMS := linux-amd64 linux-arm64 linux-arm linux-ppc64 linux-ppc64le linux-s390x darwin-amd64 darwin-arm64 windows-amd64 windows-arm64
 
 .PHONY: build-all-slim
 build-all-slim:
@@ -684,7 +688,7 @@ release-test:
 release-test-aix:
 	GORELEASER_CURRENT_TAG=$(SNAPSHOT_TAG) goreleaser release --config manifests/dynatrace-bindplane-otel-collector/.goreleaser-aix.yml --parallelism 4 --timeout $(GORELEASER_TIMEOUT) --skip=publish --skip=validate --skip=sign --clean --snapshot
 
-.PHONY: agent-linux-amd64 agent-linux-arm64 agent-linux-arm agent-linux-ppc64 agent-linux-ppc64le
+.PHONY: agent-linux-amd64 agent-linux-arm64 agent-linux-arm agent-linux-ppc64 agent-linux-ppc64le agent-linux-s390x
 agent-linux-amd64:
 	GOARCH=amd64 GOOS=linux $(MAKE) agent
 agent-linux-arm64:
@@ -695,6 +699,8 @@ agent-linux-ppc64:
 	GOARCH=ppc64 GOOS=linux $(MAKE) agent
 agent-linux-ppc64le:
 	GOARCH=ppc64le GOOS=linux $(MAKE) agent
+agent-linux-s390x:
+	GOARCH=s390x GOOS=linux $(MAKE) agent
 
 .PHONY: agent-darwin-amd64 agent-darwin-arm64
 agent-darwin-amd64:
@@ -705,7 +711,7 @@ agent-darwin-arm64:
 # build-all-agent builds only the collector binary (no updater) for every
 # release platform. Keep this list in sync with build-all.
 .PHONY: build-all-agent
-build-all-agent: agent-linux-amd64 agent-linux-arm64 agent-linux-arm agent-linux-ppc64 agent-linux-ppc64le agent-darwin-amd64 agent-darwin-arm64 agent-windows-amd64 agent-windows-arm64
+build-all-agent: agent-linux-amd64 agent-linux-arm64 agent-linux-arm agent-linux-ppc64 agent-linux-ppc64le agent-linux-s390x agent-darwin-amd64 agent-darwin-arm64 agent-windows-amd64 agent-windows-arm64
 
 # agent-clean wipes the ocb-generated output tree of the selected DISTRO
 # (BUILD_DIR). The ocb step is platform-agnostic Go-source generation, so

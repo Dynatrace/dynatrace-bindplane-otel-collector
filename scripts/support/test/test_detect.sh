@@ -13,7 +13,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Tests for create-support-bundle.sh install detection on AIX and Linux.
+# Tests for create-support-bundle.sh install detection and the architecture check on AIX and Linux.
 # Usage: test_detect.sh [path-to-create-support-bundle.sh]
 SCRIPT=${1:-$(dirname "$0")/../create-support-bundle.sh}
 . "$(dirname "$0")/stubs.sh"
@@ -41,6 +41,19 @@ run_case linux       Linux "dynatrace-bindplane-otel-collector=/opt/dbdot/dynatr
   "dynatrace-bindplane-otel-collector.service /opt/dbdot 789"
 run_case not-found   Linux -- "/opt/entered" \
   "dynatrace-bindplane-otel-collector.service /opt/entered "
+
+# arch_case <uname -m> <supported|unsupported>
+arch_case() {
+  make_stubs "$WORK/bin-arch" "$WORK/state-arch" Linux
+  out=$(UNAME_M=$1 PATH="$WORK/bin-arch:$PATH" sh -c ". '$WORK/lib.sh'; os_arch_check; echo checked" 2>&1 < /dev/null)
+  case "$out" in *"not supported"*) got=unsupported ;; *checked*) got=supported ;; *) got="$out" ;; esac
+  if [ "$got" = "$2" ]; then pass=$((pass+1)); echo "PASS arch-$1"; else fail=$((fail+1)); echo "FAIL arch-$1 (got '$got', want '$2')"; fi
+}
+
+arch_case x86_64  supported
+arch_case aarch64 supported
+arch_case s390x   supported
+arch_case riscv64 unsupported
 
 rm -rf "$WORK"
 echo "pass=$pass fail=$fail"; [ $fail -eq 0 ]

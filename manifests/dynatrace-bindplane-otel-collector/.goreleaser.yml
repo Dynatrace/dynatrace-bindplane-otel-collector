@@ -47,17 +47,22 @@ builds:
       - arm
       - ppc64
       - ppc64le
+      - s390x
     ignore:
       - goos: darwin
         goarch: ppc64
       - goos: darwin
         goarch: ppc64le
+      - goos: darwin
+        goarch: s390x
       - goos: windows
         goarch: arm
       - goos: windows
         goarch: ppc64
       - goos: windows
         goarch: ppc64le
+      - goos: windows
+        goarch: s390x
     prebuilt:
       path: tmp/collector_{{ .Os }}_{{ .Arch }}{{ .Ext }}
   - id: updater
@@ -73,17 +78,22 @@ builds:
       - arm
       - ppc64
       - ppc64le
+      - s390x
     ignore:
       - goos: darwin
         goarch: ppc64
       - goos: darwin
         goarch: ppc64le
+      - goos: darwin
+        goarch: s390x
       - goos: windows
         goarch: arm
       - goos: windows
         goarch: ppc64
       - goos: windows
         goarch: ppc64le
+      - goos: windows
+        goarch: s390x
     prebuilt:
       path: tmp/updater_{{ .Os }}_{{ .Arch }}{{ .Ext }}
   # Built by goreleaser itself, only the container images use it.
@@ -100,6 +110,7 @@ builds:
       - amd64
       - arm64
       - ppc64le
+      - s390x
 
 # https://goreleaser.com/customization/archive/
 archives:
@@ -365,6 +376,33 @@ dockers:
       - release_deps/config.yaml
       - config/logging.stdout.yaml
       - LICENSE
+  - id: scratch-s390x
+    goos: linux
+    goarch: s390x
+    retry:
+      attempts: 10
+      delay: 30s
+      max_delay: 1m
+    ids:
+      - collector
+      - container-init
+    image_templates:
+      - "ghcr.io/dynatrace/dynatrace-bindplane-otel-collector:{{ .Version }}-s390x"
+    dockerfile: ./docker/Dockerfile.scratch
+    use: buildx
+    build_flag_templates:
+      - "--label=org.opencontainers.image.created={{.Date}}"
+      - "--label=org.opencontainers.image.title={{.ProjectName}}"
+      - "--label=org.opencontainers.image.revision={{.FullCommit}}"
+      - "--label=org.opencontainers.image.version={{.Version}}"
+      - "--label=org.opencontainers.image.source={{.GitURL}}"
+      - "--label=org.opencontainers.image.licenses=Apache-2.0"
+      - "--platform=linux/s390x"
+    extra_files:
+      - release_deps/plugins
+      - release_deps/config.yaml
+      - config/logging.stdout.yaml
+      - LICENSE
 
 docker_manifests:
   - name_template: "ghcr.io/dynatrace/dynatrace-bindplane-otel-collector:{{ .Version }}"
@@ -372,11 +410,13 @@ docker_manifests:
       - "ghcr.io/dynatrace/dynatrace-bindplane-otel-collector:{{ .Version }}-amd64"
       - "ghcr.io/dynatrace/dynatrace-bindplane-otel-collector:{{ .Version }}-arm64"
       - "ghcr.io/dynatrace/dynatrace-bindplane-otel-collector:{{ .Version }}-ppc64le"
+      - "ghcr.io/dynatrace/dynatrace-bindplane-otel-collector:{{ .Version }}-s390x"
   - name_template: "ghcr.io/dynatrace/dynatrace-bindplane-otel-collector:latest"
     image_templates:
       - "ghcr.io/dynatrace/dynatrace-bindplane-otel-collector:{{ .Version }}-amd64"
       - "ghcr.io/dynatrace/dynatrace-bindplane-otel-collector:{{ .Version }}-arm64"
       - "ghcr.io/dynatrace/dynatrace-bindplane-otel-collector:{{ .Version }}-ppc64le"
+      - "ghcr.io/dynatrace/dynatrace-bindplane-otel-collector:{{ .Version }}-s390x"
 
 # Keyless signing of every image and manifest by digest.
 docker_signs:
