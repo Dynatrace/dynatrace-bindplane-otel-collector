@@ -21,7 +21,7 @@ on:
         description: "JSON array of architectures to test, each needs a linux-packages-<distro>-<arch> artifact"
         required: false
         type: string
-        default: '[ "amd64", "arm64" ]'
+        default: '[ "amd64", "arm64", "ppc64le", "s390x" ]'
 
 permissions:
   contents: read
