@@ -5,7 +5,8 @@ name: Mirror merged PR to BDOT
 # `dbdot-only` label and for PRs authored by renovate.
 #
 # Triggered by the push to main rather than pull_request_target, which GitHub
-# restricts on public repositories. The merged PR is looked up from the commit.
+# restricts on public repositories. Merged PRs are looked up from the pushed
+# commits; a stack of PRs merges as a single push with one commit per PR.
 on:
   push:
     branches: [main]
@@ -15,44 +16,55 @@ permissions:
   pull-requests: read
 
 jobs:
-  open-mirror-issue:
+  find-prs:
     runs-on: ubuntu-latest
+    outputs:
+      prs: ${{ steps.prs.outputs.prs }}
     steps:
-      # Find the PR merged as this commit and decide whether it needs a mirror issue.
-      - name: Find merged PR
-        id: pr
+      # Find the PRs merged by this push that need a mirror issue.
+      - name: Find merged PRs
+        id: prs
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          SHA: ${{ github.sha }}
+          COMMITS: ${{ toJSON(github.event.commits.*.id) }}
         run: |
-          pr="$(gh api "repos/${REPO}/commits/${SHA}/pulls" \
-            --jq "[.[] | select(.merged_at != null and .merge_commit_sha == \"${SHA}\" and .base.ref == \"main\")][0] // empty")"
+          prs='[]'
+          for sha in $(jq -r '.[]' <<<"${COMMITS}"); do
+            # Don't filter on the base branch: upper PRs in a stack keep the branch below as their base.
+            pr="$(gh api "repos/${REPO}/commits/${sha}/pulls" \
+              --jq "[.[] | select(.merged_at != null and .merge_commit_sha == \"${sha}\")][0] // empty")"
 
-          if [ -z "${pr}" ]; then
-            echo "No merged PR for ${SHA}; skipping."
-            echo "mirror=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
+            if [ -z "${pr}" ]; then
+              echo "No merged PR for ${sha}; skipping."
+              continue
+            fi
 
-          author="$(jq -r '.user.login' <<<"${pr}")"
-          if [ "${author}" = "renovate[bot]" ] || jq -e '[.labels[].name] | index("dbdot-only")' <<<"${pr}" >/dev/null; then
-            echo "PR is from renovate or labelled dbdot-only; skipping."
-            echo "mirror=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
+            number="$(jq -r '.number' <<<"${pr}")"
+            if jq -e '.user.login == "renovate[bot]" or any(.labels[]; .name == "dbdot-only")' <<<"${pr}" >/dev/null; then
+              echo "PR #${number} is from renovate or labelled dbdot-only; skipping."
+              continue
+            fi
 
-          {
-            echo "mirror=true"
-            echo "number=$(jq -r '.number' <<<"${pr}")"
-            echo "title=$(jq -r '.title' <<<"${pr}")"
-            echo "url=$(jq -r '.html_url' <<<"${pr}")"
-            echo "author=${author}"
-          } >> "$GITHUB_OUTPUT"
+            echo "PR #${number} needs a mirror issue."
+            prs="$(jq -c --argjson pr "${pr}" \
+              '. + [$pr | {number, title, url: .html_url, author: .user.login}]' <<<"${prs}")"
+          done
+          echo "prs=${prs}" >> "$GITHUB_OUTPUT"
 
+  # One job per PR, so re-running failed jobs doesn't duplicate issues.
+  open-mirror-issue:
+    name: open-mirror-issue (#${{ matrix.pr.number }})
+    runs-on: ubuntu-latest
+    needs: [find-prs]
+    if: needs.find-prs.outputs.prs != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        pr: ${{ fromJSON(needs.find-prs.outputs.prs) }}
+    steps:
       # Mint a short-lived token for the GitHub App, scoped to the BDOT repo.
       - name: Generate BDOT token
-        if: steps.pr.outputs.mirror == 'true'
         id: bdot-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
@@ -62,13 +74,12 @@ jobs:
           repositories: bindplane-otel-collector
 
       - name: Open mirror issue on BDOT
-        if: steps.pr.outputs.mirror == 'true'
         env:
           GH_TOKEN: ${{ steps.bdot-token.outputs.token }}
-          PR_TITLE: ${{ steps.pr.outputs.title }}
-          PR_NUMBER: ${{ steps.pr.outputs.number }}
-          PR_URL: ${{ steps.pr.outputs.url }}
-          PR_AUTHOR: ${{ steps.pr.outputs.author }}
+          PR_TITLE: ${{ matrix.pr.title }}
+          PR_NUMBER: ${{ matrix.pr.number }}
+          PR_URL: ${{ matrix.pr.url }}
+          PR_AUTHOR: ${{ matrix.pr.author }}
         run: |
           body="$(cat <<EOF
           @${PR_AUTHOR}, your change was just merged into \`dynatrace-bindplane-otel-collector\` and should be mirrored over to BDOT.
@@ -93,7 +104,7 @@ jobs:
 
   notify-slack:
     runs-on: ubuntu-latest
-    needs: [open-mirror-issue]
+    needs: [find-prs, open-mirror-issue]
     if: failure()
     steps:
       - name: Slack Notification
