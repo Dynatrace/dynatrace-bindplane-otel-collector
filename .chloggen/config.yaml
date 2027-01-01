@@ -1,0 +1,26 @@
+# The directory that stores individual changelog entries.
+# Each entry is stored in a dedicated yaml file.
+# - 'make chlog-new' will copy the 'template_yaml' to this directory as a new entry file.
+# - 'make chlog-validate' will validate that all entry files are valid.
+# - 'make chlog-update' will read and delete all entry files in this directory, and update
+#   every file in 'change_logs' that the entries list.
+
+# Specify as relative path from root of repo.
+# (Optional) Default: .chloggen
+entries_dir: .chloggen
+
+# This file is used as the input for individual changelog entries.
+# Specify as relative path from root of repo.
+# (Optional) Default: .chloggen/TEMPLATE.yaml
+template_yaml: .chloggen/TEMPLATE.yaml
+
+summary_template: .chloggen/summary.tmpl
+
+# One changelog per build. An entry's 'change_logs' field lists the builds it is
+# recorded for.
+change_logs:
+  full: CHANGELOG.md
+  slim: CHANGELOG-slim.md
+
+# The builds an entry is recorded for when its 'change_logs' is empty.
+default_change_logs: [full, slim]
