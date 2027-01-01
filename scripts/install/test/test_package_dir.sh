@@ -28,7 +28,8 @@ for c in systemctl service chkconfig useradd groupadd; do
 done
 PATH="$WORK/bin:$PATH"
 for f in preinstall postremove; do
-  sed -e "s#\"/usr/lib/systemd/#\"$WORK/usr/lib/systemd/#" -e "s#\"/etc/systemd/#\"$WORK/etc/systemd/#" \
+  sed -e 's#{{\.ProjectName}}#dynatrace-bindplane-otel-collector#g' \
+    -e "s#\"/usr/lib/systemd/#\"$WORK/usr/lib/systemd/#" -e "s#\"/etc/systemd/#\"$WORK/etc/systemd/#" \
     -e "s#\"/etc/init.d/#\"$WORK/etc/init.d/#" "$PKG/$f.sh" > "$WORK/$f.sh"
 done
 if grep -nE '"/(usr/lib/systemd|etc/systemd|etc/init\.d)/' "$WORK/postremove.sh"; then

@@ -24,11 +24,11 @@ umask go-w
 # Read's optional package overrides. Users should deploy the override
 # file before installing DBDOT for the first time. The override should
 # not be modified unless uninstalling and re-installing.
-[ -f /etc/default/dynatrace-bindplane-otel-collector ] && . /etc/default/dynatrace-bindplane-otel-collector
-[ -f /etc/sysconfig/dynatrace-bindplane-otel-collector ] && . /etc/sysconfig/dynatrace-bindplane-otel-collector
+[ -f /etc/default/{{.ProjectName}} ] && . /etc/default/{{.ProjectName}}
+[ -f /etc/sysconfig/{{.ProjectName}} ] && . /etc/sysconfig/{{.ProjectName}}
 
 # The collectors installation directory
-: "${DBDOT_CONFIG_HOME:=/opt/dynatrace-bindplane-otel-collector}"
+: "${DBDOT_CONFIG_HOME:=/opt/{{.ProjectName}}}"
 
 # Whether or not to run the collector as an unprivileged user. When the
 # overrides leave it unset, resolve_unprivileged sets it.
@@ -56,8 +56,8 @@ install() {
     chmod 0755 "${DBDOT_CONFIG_HOME}"
     chown "$DBDOT_USER:$DBDOT_GROUP" "${DBDOT_CONFIG_HOME}"
 
-    share_dir="/usr/share/dynatrace-bindplane-otel-collector"
-    stage_dir="${share_dir}/stage/dynatrace-bindplane-otel-collector"
+    share_dir="/usr/share/{{.ProjectName}}"
+    stage_dir="${share_dir}/stage/{{.ProjectName}}"
 
     # The package manager unpacks the stage owned by root, and this function
     # gives it to the runtime user below. If this script failed after that,
@@ -69,7 +69,7 @@ install() {
 
     # Rename binaries in staging directory to avoid Linux binary locking issues
     # during copy operation
-    mv "${stage_dir}/dynatrace-bindplane-otel-collector" "${stage_dir}/dynatrace-bindplane-otel-collector.new"
+    mv "${stage_dir}/{{.ProjectName}}" "${stage_dir}/{{.ProjectName}}.new"
 
     # Goreleaser does not set plugin file permissions. When unprivileged,
     # finish_permissions doesn't change files in DBDOT_CONFIG_HOME, so set them
@@ -107,7 +107,7 @@ install() {
       "${DBDOT_CONFIG_HOME}"
 
     # Perform atomic moves for binary files to replace running binaries
-    run_as_home_owner mv "${DBDOT_CONFIG_HOME}/dynatrace-bindplane-otel-collector.new" "${DBDOT_CONFIG_HOME}/dynatrace-bindplane-otel-collector"
+    run_as_home_owner mv "${DBDOT_CONFIG_HOME}/{{.ProjectName}}.new" "${DBDOT_CONFIG_HOME}/{{.ProjectName}}"
 
     rm -rf "$share_dir"
 }
@@ -125,8 +125,8 @@ install_service() {
 service_path="/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin"
 
 install_systemd_service() {
-  config_file="/usr/lib/systemd/system/dynatrace-bindplane-otel-collector.service"
-  override_dir="/etc/systemd/system/dynatrace-bindplane-otel-collector.service.d"
+  config_file="/usr/lib/systemd/system/{{.ProjectName}}.service"
+  override_dir="/etc/systemd/system/{{.ProjectName}}.service.d"
   override_user_path="${override_dir}/10-package-customizations-username.conf"
 
   # Ensure the override dir exists.
@@ -164,7 +164,7 @@ EOF
 
   cat << EOF > "$config_file"
 [Unit]
-Description=Dynatrace Bindplane Distribution of OpenTelemetry Collector
+Description={{.Var.display_name}}
 After=network.target
 # No start limit: after a failed remote update, systemd must still accept
 # the start of the restored collector.
@@ -177,7 +177,7 @@ Environment=PATH=${service_path}
 Environment=BINDPLANE_COLLECTOR_HOME=${DBDOT_CONFIG_HOME}
 Environment=BINDPLANE_COLLECTOR_STORAGE=${DBDOT_CONFIG_HOME}/storage
 WorkingDirectory=${DBDOT_CONFIG_HOME}
-ExecStart=${DBDOT_CONFIG_HOME}/dynatrace-bindplane-otel-collector --config config.yaml
+ExecStart=${DBDOT_CONFIG_HOME}/{{.ProjectName}} --config config.yaml
 LimitNOFILE=65000
 SuccessExitStatus=0
 TimeoutSec=20
@@ -199,7 +199,7 @@ EOF
 }
 
 install_initd_service() {
-  config_file="/etc/init.d/dynatrace-bindplane-otel-collector"
+  config_file="/etc/init.d/{{.ProjectName}}"
 
   if [ ! -f "$config_file" ]; then
     echo "Installing init.d service to $config_file"
@@ -213,18 +213,18 @@ install_initd_service() {
 #!/bin/sh
 # DBDOT OTEL daemon
 # chkconfig: 2345 99 05
-# description: Dynatrace Bindplane Distribution of OpenTelemetry Collector
-# processname: dynatrace-bindplane-otel-collector
-# pidfile: /var/run/dynatrace-bindplane-otel-collector.pid
+# description: {{.Var.display_name}}
+# processname: {{.ProjectName}}
+# pidfile: /var/run/{{.ProjectName}}.pid
 
 ### BEGIN INIT INFO
-# Provides: dynatrace-bindplane-otel-collector
+# Provides: {{.ProjectName}}
 # Required-Start:
 # Required-Stop:
 # Should-Start:
 # Default-Start: 3 5
 # Default-Stop: 0 1 2 6  
-# Description: Start the dynatrace-bindplane-otel-collector service
+# Description: Start the {{.ProjectName}} service
 ### END INIT INFO
 
 # Source function library.
@@ -274,7 +274,7 @@ fi
 # with force-reload (in case signalling is not supported) are
 # considered a success.
 
-BINARY=dynatrace-bindplane-otel-collector
+BINARY={{.ProjectName}}
 PROGRAM=${DBDOT_CONFIG_HOME}/"\$BINARY"
 START_CMD="nohup ${DBDOT_CONFIG_HOME}/\$BINARY > /dev/null 2>&1 &"
 LOCKFILE=/var/lock/"\$BINARY"
@@ -472,8 +472,8 @@ EOF
 
 manage_systemd_service() {
   # Ensure sysv script isn't present, and if it is remove it
-  if [ -f /etc/init.d/dynatrace-bindplane-otel-collector ]; then
-    rm -f /etc/init.d/dynatrace-bindplane-otel-collector
+  if [ -f /etc/init.d/{{.ProjectName}} ]; then
+    rm -f /etc/init.d/{{.ProjectName}}
   fi
 
   # systemd isn't running during e.g. a container image build, and
@@ -491,7 +491,7 @@ manage_systemd_service() {
 
   cat << EOF
 
-The "dynatrace-bindplane-otel-collector" service has been configured!
+The "{{.ProjectName}}" service has been configured!
 
 The collector runs as the "${runtime_user}" user.
 
@@ -504,24 +504,24 @@ To view logs from the collector, run:
 For more information on configuring the collector, see the docs:
   https://github.com/dynatrace/dynatrace-bindplane-otel-collector/tree/main
 
-To stop the dynatrace-bindplane-otel-collector service, run:
-  sudo systemctl stop dynatrace-bindplane-otel-collector
+To stop the {{.ProjectName}} service, run:
+  sudo systemctl stop {{.ProjectName}}
 
-To start the dynatrace-bindplane-otel-collector service, run:
-  sudo systemctl start dynatrace-bindplane-otel-collector
+To start the {{.ProjectName}} service, run:
+  sudo systemctl start {{.ProjectName}}
 
-To restart the dynatrace-bindplane-otel-collector service, run:
-  sudo systemctl restart dynatrace-bindplane-otel-collector
+To restart the {{.ProjectName}} service, run:
+  sudo systemctl restart {{.ProjectName}}
 
 To enable the service on startup, run:
-  sudo systemctl enable dynatrace-bindplane-otel-collector
+  sudo systemctl enable {{.ProjectName}}
 
 If you have any other questions please contact us at support@bindplane.com
 EOF
 }
 
 manage_sysv_service() {
-  chmod 755 /etc/init.d/dynatrace-bindplane-otel-collector
+  chmod 755 /etc/init.d/{{.ProjectName}}
   echo "configured sysv service"
 }
 
@@ -564,19 +564,19 @@ finish_permissions() {
   fi
 
   # Goreleaser does not set plugin file permissions, so do them here
-  # We also change the owner of the binary to dynatrace-bindplane-otel-collector
-  chown -R "$DBDOT_USER:$DBDOT_GROUP" ${DBDOT_CONFIG_HOME}/dynatrace-bindplane-otel-collector ${DBDOT_CONFIG_HOME}/plugins/*
+  # We also change the owner of the binary to {{.ProjectName}}
+  chown -R "$DBDOT_USER:$DBDOT_GROUP" ${DBDOT_CONFIG_HOME}/{{.ProjectName}} ${DBDOT_CONFIG_HOME}/plugins/*
   chmod 0640 ${DBDOT_CONFIG_HOME}/plugins/*
 
-  # Initialize the log file to ensure it is owned by dynatrace-bindplane-otel-collector.
+  # Initialize the log file to ensure it is owned by {{.ProjectName}}.
   # This prevents the service (running as root) from assigning ownership to
-  # the root user. By doing so, we allow the user to switch to dynatrace-bindplane-otel-collector
+  # the root user. By doing so, we allow the user to switch to {{.ProjectName}}
   # user for 'non root' installs.
   touch ${DBDOT_CONFIG_HOME}/log/collector.log
   chown "$DBDOT_USER:$DBDOT_GROUP" ${DBDOT_CONFIG_HOME}/log/collector.log
 }
 
-sudoers_file="/etc/sudoers.d/dynatrace-bindplane-otel-collector"
+sudoers_file="/etc/sudoers.d/{{.ProjectName}}"
 
 remove_sudoers() {
   if [ -f "$sudoers_file" ]; then
@@ -656,8 +656,8 @@ install_sudoers() {
 # Any process running as "${DBDOT_USER}" can run these commands. Don't add others.
 # The updater has no TTY, so requiretty is off for this user. It grants nothing.
 Defaults:${DBDOT_USER} !requiretty
-${DBDOT_USER} ALL=(root) NOPASSWD: ${systemctl_path} start dynatrace-bindplane-otel-collector.service
-${DBDOT_USER} ALL=(root) NOPASSWD: ${systemctl_path} stop dynatrace-bindplane-otel-collector.service
+${DBDOT_USER} ALL=(root) NOPASSWD: ${systemctl_path} start {{.ProjectName}}.service
+${DBDOT_USER} ALL=(root) NOPASSWD: ${systemctl_path} stop {{.ProjectName}}.service
 EOF
   # sudo-rs has no requiretty setting and rejects the line that turns it off.
   if ! visudo -cf "$tmp_file" > /dev/null 2>&1; then
@@ -700,7 +700,7 @@ check_sudo_grant() {
     grant_ok=true
     grant_err=""
     for action in start stop; do
-      if ! action_err="$(LC_ALL=C setsid runuser -u "$DBDOT_USER" -- env PATH="$service_path" sudo -n -l "$systemctl_path" "$action" dynatrace-bindplane-otel-collector.service 2>&1 > /dev/null)"; then
+      if ! action_err="$(LC_ALL=C setsid runuser -u "$DBDOT_USER" -- env PATH="$service_path" sudo -n -l "$systemctl_path" "$action" {{.ProjectName}}.service 2>&1 > /dev/null)"; then
         grant_ok=false
         grant_err="${grant_err}${action_err}"
       fi
@@ -738,7 +738,7 @@ check_sudo_grant() {
   for prop in $nnp_bool_props $nnp_list_props; do
     set -- "$@" -p "$prop"
   done
-  if ! unit_props="$(systemctl show "$@" dynatrace-bindplane-otel-collector.service 2> /dev/null)"; then
+  if ! unit_props="$(systemctl show "$@" {{.ProjectName}}.service 2> /dev/null)"; then
     return 0
   fi
 
@@ -761,7 +761,7 @@ check_sudo_grant() {
 $unit_props
 EOF
   if [ -n "$nnp_set" ]; then
-    echo "WARNING: dynatrace-bindplane-otel-collector.service sets${nnp_set}, which turns on no_new_privs and stops sudo from working inside the service, so remote updates will fail. Remove these settings from the service's drop-ins." >&2
+    echo "WARNING: {{.ProjectName}}.service sets${nnp_set}, which turns on no_new_privs and stops sudo from working inside the service, so remote updates will fail. Remove these settings from the service's drop-ins." >&2
   fi
 }
 
@@ -794,12 +794,12 @@ check_runtime_user_change() {
 
     # Name the override file to set the values in. Both are sourced, and
     # /etc/sysconfig last, so it wins. rpm passes a number as $1, dpkg a word.
-    override_file="/etc/default/dynatrace-bindplane-otel-collector"
-    if [ -f /etc/sysconfig/dynatrace-bindplane-otel-collector ]; then
-        override_file="/etc/sysconfig/dynatrace-bindplane-otel-collector"
+    override_file="/etc/default/{{.ProjectName}}"
+    if [ -f /etc/sysconfig/{{.ProjectName}} ]; then
+        override_file="/etc/sysconfig/{{.ProjectName}}"
     elif [ ! -f "$override_file" ]; then
         case "$1" in
-            [0-9]*) override_file="/etc/sysconfig/dynatrace-bindplane-otel-collector" ;;
+            [0-9]*) override_file="/etc/sysconfig/{{.ProjectName}}" ;;
         esac
     fi
 
@@ -832,12 +832,12 @@ check_runtime_user_change() {
 # same.
 # shellcheck disable=SC2034 # postinstall.sh reads kept_root and ignored_value.
 resolve_unprivileged() {
-    unit_file="/usr/lib/systemd/system/dynatrace-bindplane-otel-collector.service"
-    unit_override="/etc/systemd/system/dynatrace-bindplane-otel-collector.service"
-    dropin_dir="/etc/systemd/system/dynatrace-bindplane-otel-collector.service.d"
-    run_dropin_dir="/run/systemd/system/dynatrace-bindplane-otel-collector.service.d"
+    unit_file="/usr/lib/systemd/system/{{.ProjectName}}.service"
+    unit_override="/etc/systemd/system/{{.ProjectName}}.service"
+    dropin_dir="/etc/systemd/system/{{.ProjectName}}.service.d"
+    run_dropin_dir="/run/systemd/system/{{.ProjectName}}.service.d"
     user_dropin="${dropin_dir}/10-package-customizations-username.conf"
-    binary="${DBDOT_CONFIG_HOME}/dynatrace-bindplane-otel-collector"
+    binary="${DBDOT_CONFIG_HOME}/{{.ProjectName}}"
     updater="${DBDOT_CONFIG_HOME}/updater"
 
     # The user the package runs the service as: the one in its User= drop-in,
