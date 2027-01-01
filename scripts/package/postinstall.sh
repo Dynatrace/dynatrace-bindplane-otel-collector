@@ -67,6 +67,14 @@ install() {
     # themselves and doesn't follow them.
     chown -R root:root "$stage_dir"
 
+    # Only the full build ships plugins. Decide from the stage, which root
+    # owns now, and not from DBDOT_CONFIG_HOME, where the runtime user may
+    # have created a plugins entry, such as a symbolic link.
+    has_plugins=false
+    if [ -d "$stage_dir/plugins" ] && [ ! -L "$stage_dir/plugins" ]; then
+        has_plugins=true
+    fi
+
     # Rename binaries in staging directory to avoid Linux binary locking issues
     # during copy operation
     mv "${stage_dir}/{{.ProjectName}}" "${stage_dir}/{{.ProjectName}}.new"
@@ -74,7 +82,7 @@ install() {
     # Goreleaser does not set plugin file permissions. When unprivileged,
     # finish_permissions doesn't change files in DBDOT_CONFIG_HOME, so set them
     # here while root still owns the stage. find doesn't follow links.
-    if [ "${DBDOT_UNPRIVILEGED}" = "true" ]; then
+    if [ "${DBDOT_UNPRIVILEGED}" = "true" ] && [ "$has_plugins" = "true" ]; then
         find "$stage_dir/plugins" -type f -exec chmod 0640 {} +
     fi
 
@@ -563,14 +571,18 @@ finish_permissions() {
     return 0
   fi
 
-  # Goreleaser does not set plugin file permissions, so do them here
-  # We also change the owner of the binary to {{.ProjectName}}
-  chown -R "$DBDOT_USER:$DBDOT_GROUP" ${DBDOT_CONFIG_HOME}/{{.ProjectName}} ${DBDOT_CONFIG_HOME}/plugins/*
-  chmod 0640 ${DBDOT_CONFIG_HOME}/plugins/*
+  # Give the binary to the runtime user. Goreleaser does not set plugin file
+  # permissions, so do them here too, if the package ships plugins (install
+  # sets has_plugins).
+  chown -R "$DBDOT_USER:$DBDOT_GROUP" ${DBDOT_CONFIG_HOME}/{{.ProjectName}}
+  if [ "$has_plugins" = "true" ]; then
+    chown -R "$DBDOT_USER:$DBDOT_GROUP" ${DBDOT_CONFIG_HOME}/plugins/*
+    chmod 0640 ${DBDOT_CONFIG_HOME}/plugins/*
+  fi
 
-  # Initialize the log file to ensure it is owned by {{.ProjectName}}.
+  # Initialize the log file to ensure it is owned by the runtime user.
   # This prevents the service (running as root) from assigning ownership to
-  # the root user. By doing so, we allow the user to switch to {{.ProjectName}}
+  # the root user. By doing so, we allow the user to switch to the runtime
   # user for 'non root' installs.
   touch ${DBDOT_CONFIG_HOME}/log/collector.log
   chown "$DBDOT_USER:$DBDOT_GROUP" ${DBDOT_CONFIG_HOME}/log/collector.log

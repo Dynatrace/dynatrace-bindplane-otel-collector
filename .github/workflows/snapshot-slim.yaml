@@ -14,8 +14,10 @@ on:
       - main
     # Shared with pull_request below via a YAML anchor.
     paths: &paths
-      # Includes the slim package scripts and service files.
+      # Includes the slim service files.
       - "manifests/dynatrace-bindplane-otel-collector-slim/**"
+      # The package scripts, shared with the full build.
+      - "scripts/package/**"
       - "extension/**"
       - "pkg/**"
       - "updater/**"
