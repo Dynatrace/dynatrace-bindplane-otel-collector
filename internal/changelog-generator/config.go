@@ -19,7 +19,7 @@ type Config struct {
 
 // ParseConfig reads and parses the YAML config file.
 func ParseConfig(path string) (Config, error) {
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) //#nosec G304 -- the config path is a command line flag
 	if err != nil {
 		return Config{}, fmt.Errorf("reading config: %w", err)
 	}

@@ -61,7 +61,7 @@ func TestExtractVersionFromVersionsYAML_IgnoresHigherNonCoreVersions(t *testing.
 
 func TestDoGet_RetriesOnRateLimit(t *testing.T) {
 	attempts := 0
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		attempts++
 		if attempts == 1 {
 			w.Header().Set("Retry-After", "0")
@@ -105,7 +105,7 @@ func TestFetchChloggenFiles_GraphQL(t *testing.T) {
 		},
 	}
 
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(graphQLResp)
 	}))
@@ -136,7 +136,7 @@ func TestFetchChloggenFiles_GraphQLError(t *testing.T) {
 		"errors": []any{map[string]any{"message": "something went wrong"}},
 	}
 
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(resp)
 	}))
 	defer ts.Close()
