@@ -66,8 +66,8 @@
             Root='HKLM' Key='Software\Microsoft\Windows\CurrentVersion\Uninstall\[ProductName]' Name='InstallLocation' />
       </Property>
       
-      <!-- Set default install dir to be "C:\Program Files\Dynatrace Bindplane Distribution of OpenTelemetry Collector" instead of "C:\Program Files\[ProductName]"-->
-      <SetProperty Id="INSTALLDIR" Value="[$(var.Program_Files)]\Dynatrace Bindplane Distribution of OpenTelemetry Collector" Before="CostInitialize">
+      <!-- Set default install dir to be "C:\Program Files\<product>" (the "product" field in wix.json) -->
+      <SetProperty Id="INSTALLDIR" Value="[$(var.Program_Files)]\{{.Product}}" Before="CostInitialize">
         <![CDATA[NOT INSTALLDIR]]>
       </SetProperty>
 
@@ -79,8 +79,11 @@
       <Directory Id="TARGETDIR" Name="SourceDir">
 
         <Directory Id="$(var.Program_Files)">
-            <Directory Id="INSTALLDIR" Name="Dynatrace Bindplane Distribution of OpenTelemetry Collector">
-                <Component Id="ProductFolder" Guid="f8525e78-62c7-4665-81ad-f27e936edc88">
+            <Directory Id="INSTALLDIR" Name="{{.Product}}">
+                <!-- A component GUID must not be shared by two products that install it to
+                     different paths, so the slim build gets its own. The full build keeps
+                     its original GUID so upgrades of existing installs are unaffected. -->
+                <Component Id="ProductFolder" Guid="{{if eq .UpgradeCode "86733CC3-BF73-49BA-A414-7174592BA387"}}09601AC0-F3F8-4757-A225-521F1C3D1FB9{{else}}f8525e78-62c7-4665-81ad-f27e936edc88{{end}}">
                     <CreateFolder>
                         <Permission User="Administrators" GenericAll="yes" />
                         <Permission User="[DBDOT_USER_GROUP_NAME]" GenericAll="no" />
@@ -113,6 +116,16 @@
                                             RestartServiceDelayInSeconds="5"/>
                     </ServiceInstall>
                     <ServiceControl Id="ServiceControl{{$f.ID}}" Name="{{$f.Service.Name}}" Start="install" Stop="both" Remove="uninstall"/>
+                    <!-- Per-service environment, read by the SCM when it starts the service. Machine-wide
+                         variables would collide when the full and slim builds are installed side by side:
+                         the second install would point the first collector at its own directory, and
+                         uninstalling either would remove them for both.
+                         Append, not write: other tools and users keep their own entries in this value
+                         (e.g. DT_ENDPOINT), and an upgrade must not drop them. -->
+                    <RegistryValue Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\{{$f.Service.Name}}" Name="Environment" Type="multiString" Action="append">
+                        <MultiStringValue>BINDPLANE_COLLECTOR_HOME=[INSTALLDIR]</MultiStringValue>
+                        <MultiStringValue>BINDPLANE_COLLECTOR_STORAGE=[INSTALLDIR]storage</MultiStringValue>
+                    </RegistryValue>
                     <!-- Register the service as an event log source so Event Viewer can resolve its messages -->
                     <RegistryKey Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\EventLog\Application\{{$f.Service.Name}}">
                         <RegistryValue Type="expandable" Name="EventMessageFile" Value="%SystemRoot%\System32\EventCreate.exe"/>
@@ -153,7 +166,10 @@
             {{if gt ($r.Condition | len) 0}}<Condition><![CDATA[{{$r.Condition}}]]></Condition>{{end}}
         </Component>
         {{end}}
-        <Component Id="RegistryEntriesARP" Guid="*">
+        <!-- Guid="*" is derived from the unresolved key (with [ProductName]), so it would be the
+             same in the full and slim MSIs and uninstalling one would leave its entry behind
+             while the other is installed. The slim build gets its own; full keeps "*". -->
+        <Component Id="RegistryEntriesARP" Guid="{{if eq .UpgradeCode "86733CC3-BF73-49BA-A414-7174592BA387"}}C4A04BB0-130A-47A4-AB94-80418AB5BFA9{{else}}*{{end}}">
             <RegistryKey Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\[ProductName]">
                 <RegistryValue Type="string" Name="AuthorizedCDFPrefix" Value=""/>
                 <RegistryValue Type="string" Name="Comments" Value="{{.Info.Comments}}"/>

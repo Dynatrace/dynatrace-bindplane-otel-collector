@@ -6,6 +6,13 @@ on:
         description: "Collector Version"
         required: true
         default: "v0.0.1"
+      distro:
+        description: "Which DBDOT build to package"
+        type: choice
+        options:
+          - full
+          - slim
+        default: full
       build_amd64:
         description: "Build amd64 MSI"
         type: boolean
@@ -40,6 +47,7 @@ jobs:
     uses: ./.github/workflows/build-signed-windows.yml
     with:
       version: ${{ inputs.version }}
+      distro: ${{ inputs.distro }}
       build_amd64: ${{ inputs.build_amd64 }}
       build_arm64: ${{ inputs.build_arm64 }}
     secrets: inherit

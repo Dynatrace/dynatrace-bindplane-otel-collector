@@ -1,0 +1,76 @@
+{
+  "product": "Dynatrace Bindplane Distribution of OpenTelemetry Collector (slim)",
+  "company": "Dynatrace LLC",
+  "license": "./LICENSE.rtf",
+  "info": {
+    "help-link": "https://bindplane.com/contact/",
+    "support-link": "https://bindplane.com/contact/"
+  },
+  "upgrade-code": "86733CC3-BF73-49BA-A414-7174592BA387",
+  "files": [
+    {
+      "path": "dynatrace-bindplane-otel-collector-slim.exe",
+      "service": {
+        "name": "dynatrace-bindplane-otel-collector-slim",
+        "start": "delayed",
+        "display-name": "Dynatrace Bindplane Distribution of OpenTelemetry Collector (slim)",
+        "description": "Dynatrace Bindplane Distribution of OpenTelemetry Collector (slim).",
+        "arguments": "--config &quot;[INSTALLDIR]config.yaml&quot; --logging &quot;[INSTALLDIR]logging.yaml&quot; --manager &quot;[INSTALLDIR]manager.yaml&quot;"
+      }
+    },
+    {
+      "path": "updater.exe"
+    },
+    {
+      "path": "config.yaml",
+      "never_overwrite": true
+    },
+    {
+      "path": "logging.yaml",
+      "never_overwrite": true
+    },
+    {
+      "path": "VERSION.txt"
+    },
+    {
+      "path": "LICENSE"
+    }
+  ],
+  "directories": [
+    {
+      "name": "plugins"
+    },
+    {
+      "name": "storage"
+    },
+    {
+      "name": "install"
+    }
+  ],
+  "registries": [
+    {
+      "path": "HKCU\\Software\\Dynatrace\\DBDOT-slim",
+      "values": [
+        {
+          "name": "Version",
+          "value": "v[ProductVersion]"
+        },
+        {
+          "name": "InstallDir",
+          "value": "[INSTALLDIR]"
+        }
+      ]
+    },
+    {
+      "path": "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Dynatrace Bindplane Distribution of OpenTelemetry Collector (slim)",
+      "values": [
+        {
+          "name": "NoModify",
+          "value": "1",
+          "type": "integer"
+        }
+      ]
+    }
+  ],
+  "hooks": []
+}

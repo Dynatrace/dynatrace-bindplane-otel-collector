@@ -79,7 +79,9 @@ jobs:
     uses: ./.github/workflows/build-signed-windows.yml
     with:
       version: ${{ inputs.version || github.ref_name }}
-      sign_install_script: true
+      distro: ${{ inputs.product == 'dynatrace-bindplane-otel-collector-slim' && 'slim' || 'full' }}
+      # The one install script installs both builds, so only the full release publishes it.
+      sign_install_script: ${{ inputs.product != 'dynatrace-bindplane-otel-collector-slim' }}
     secrets: inherit
 
   release:
